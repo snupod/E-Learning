@@ -1,0 +1,308 @@
+# Stack lengkap LMS dalam container — data services + aplikasi.
+#   docker compose up -d --build
+#
+# Service & port host:
+#   mongodb 27017 · redis 6379 · minio 9000/9001 · elasticsearch 9200  (data)
+#   lms-api 3000 · lms-web 8080 · helpdesk 3001 · ai-web 5174          (aplikasi)
+#   Landing adalah proyek terpisah (../Landing) — deploy dari foldernya sendiri.
+#
+# Koneksi antar container memakai nama service (bukan 127.0.0.1):
+#   lms-api   → mongodb:27017 (db lms) · elasticsearch:9200 · minio:9000 · redis:6379
+#   helpdesk  → mongodb:27017 (db helpdesk)
+#   lms-web   → proxy /api → lms-api:3000   (nginx)
+#   ai-web    → proxy /api → lms-api:3000   (nginx)
+#
+# Browser akses lewat port host; VITE_* diberlakukan saat BUILD (lihat args).
+#
+# Binary MinIO di bin/ tidak ikut git (140 MB) — lihat README.md di folder ini.
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    # Replica set wajib (transaksi Mongoose); cache di-cap untuk hemat RAM.
+    command: ["mongod", "--replSet", "rs1", "--wiredTigerCacheSizeGB", "0.25", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    mem_limit: 512m
+    healthcheck:
+      # mongosh (bukan mongod — mongod tidak punya opsi --eval)
+      test: >-
+        mongosh --quiet --eval 'try { rs.status().ok ? quit(0) : quit(1) } catch { quit(1) }'
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  mongo-init:
+    image: mongo:7
+    container_name: mongo-init
+    depends_on:
+      - mongodb
+    # Inisialisasi replica set sekali saja. MEMBER didaftarkan sebagai
+    # "mongodb:27017" (nama service) supaya driver di dalam jaringan compose
+    # mengikuti topology dengan benar. Untuk klien di HOST (dev `npm run`),
+    # tambahkan `127.0.0.1 mongodb` ke /etc/hosts — lihat README.md.
+    entrypoint: >
+      bash -c "
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          mongosh --quiet --host mongodb --eval '
+            try { rs.status().ok } catch (e) {
+              rs.initiate({_id: \"rs1\", members: [{_id: 0, host: \"mongodb:27017\"}]})
+            }
+          ' && exit 0
+          sleep 3
+        done
+        exit 1"
+    restart: "no"
+
+  minio:
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
+    container_name: minio
+    ports:
+      # Long syntax agar tiap port tampil terpisah di docker ps
+      # (short syntax berurutan digabung compose jadi rentang 9000-9001).
+      # host_ip 127.0.0.1 = console tidak terjangkau dari jaringan luar.
+      - target: 9000
+        published: "9000"
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: host
+      - target: 9001
+        published: "9001"
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: host
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lmsadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-LmsDevAdmin2026!}
+    volumes:
+      - minio_data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    # Cache + throttle — tanpa persistensi (dev); data hilang saat restart tidak masalah.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # INTI — Elasticsearch untuk pencarian katalog LMS (relevansi, facet,
+  # highlight). Bila mati, API otomatis fallback ke pencarian MongoDB.
+  # ------------------------------------------------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # APLIKASI — LMS API (NestJS). Env dari apps/api/.env (secret JWT,
+  # Midtrans, dst.) + override koneksi ke nama service jaringan compose.
+  # ------------------------------------------------------------------
+  lms-api:
+    build:
+      context: ..
+      dockerfile: apps/api/infra/Dockerfile
+    container_name: lms-api
+    mem_limit: 640m
+    ports:
+      - "127.0.0.1:3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - ../apps/api/.env
+    environment:
+      NODE_ENV: production
+      API_PORT: "3000"
+      MONGO_URI: mongodb://mongodb:27017/lms?replicaSet=rs1
+      ES_NODE: http://elasticsearch:9200
+      S3_ENDPOINT: http://minio:9000
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: ${LMS_CORS_ORIGIN:-http://localhost:8080,http://localhost:3001,http://localhost:5174}
+      # API di-balik proxy nginx lms-web — percayai 1 hop (X-Forwarded-*).
+      TRUST_PROXY: "true"
+      # DEV: email tertampung di Mailpit lokal (UI :8025) — kredensial Gmail
+      # production di .env TIDAK dipakai di stack ini. Hapus 4 baris ini
+      # bila memang ingin kirim email nyata saat dev.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      # Health API mem-probe UI HTTP Mailpit (bukan SMTP).
+      MAILPIT_URL: http://mailpit:8025
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>{if(!r.ok)throw 0})"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # DEV — Mailpit: penampung email lokal (SMTP :1025, UI :8025).
+  # Semua email dev (verifikasi, notifikasi) berhenti di sini, tidak
+  # pernah sampai ke penerima sungguhan.
+  # ------------------------------------------------------------------
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # UI web
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # APLIKASI — Web LMS (nginx statis + proxy /api → lms-api)
+  # ------------------------------------------------------------------
+  lms-web:
+    build:
+      context: ..
+      dockerfile: apps/web/infra/Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_FARO_URL: ${VITE_FARO_URL:-}
+        # URL dari sisi BROWSER — pakai port host, bukan nama container.
+        VITE_HELPDESK_URL: ${VITE_HELPDESK_URL:-http://localhost:3001}
+        # "/" di LMS dialihkan ke landing — proyek terpisah (../Landing).
+        VITE_LANDING_URL: ${VITE_LANDING_URL:-http://localhost:8081}
+    container_name: lms-web
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      API_UPSTREAM: http://lms-api:3000
+    depends_on:
+      lms-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # APLIKASI — HelpDesk (Next.js, Mongo bersama LMS db "helpdesk")
+  # ------------------------------------------------------------------
+  helpdesk:
+    build:
+      context: "../../Help desk"
+      dockerfile: Dockerfile
+    container_name: helpdesk
+    mem_limit: 384m
+    ports:
+      - "127.0.0.1:3001:3000"
+    env_file:
+      - "../../Help desk/.env"
+    environment:
+      DATABASE_URL: mongodb://mongodb:27017/helpdesk?replicaSet=rs1
+      NODE_ENV: production
+      # CORS untuk widget/chat & form kontak yang dipanggil browser dari
+      # web LMS (:8080) dan AI Tools (:5174).
+      ALLOWED_ORIGINS: http://localhost:8080,http://localhost:5174,http://localhost:3001
+    volumes:
+      # Lampiran tiket tersimpan di /app/uploads (process.cwd()/uploads) —
+      # volume agar tidak hilang saat kontainer recreate.
+      - helpdesk_uploads:/app/uploads
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    # Prisma MongoDB tidak memakai migrate — sinkron skema tiap start.
+    command: sh -c "npx prisma db push --skip-generate && npm run start"
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # APLIKASI — AI Medivista (nginx statis + proxy /api → lms-api)
+  # ------------------------------------------------------------------
+  ai-web:
+    build:
+      context: "../../AI-Model"
+      dockerfile: Dockerfile
+      args:
+        VITE_LMS_API_URL: /api
+        # Tujuan redirect SSO & kembali ke web LMS, dari sisi BROWSER.
+        VITE_LMS_WEB_URL: ${VITE_LMS_WEB_URL:-http://localhost:8080}
+    container_name: ai-web
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:5174:80"
+    depends_on:
+      lms-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # PINTU SATU-SATUNYA KE DUNIA LUAR — Caddy reverse proxy.
+  # TLS otomatis: domain asli → Let's Encrypt; *.localhost → internal.
+  # Konfigurasi domain: file .env di folder ini (lihat .env.example).
+  # ------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:2019:2019"   # admin API Caddy — hanya dari host
+    environment:
+      LMS_DOMAIN: ${LMS_DOMAIN:-lms.localhost}
+      HELPDESK_DOMAIN: ${HELPDESK_DOMAIN:-bantuan.localhost}
+      AI_DOMAIN: ${AI_DOMAIN:-ai.localhost}
+      MAILPIT_DOMAIN: ${MAILPIT_DOMAIN:-mail.localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@lms.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - lms-web
+      - helpdesk
+      - ai-web
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+  minio_data:
+  es_data:
+  helpdesk_uploads:
+  caddy_data:
+  caddy_config:

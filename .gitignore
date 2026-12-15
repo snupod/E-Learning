@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+build/
+**/tsconfig*.tsbuildinfo
+
+# Vite
+apps/web/dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Docs lokal (tidak dibawa ke repo untuk saat ini)
+docs/
+
+# NestJS
+apps/api/dist/
+
+# Temp
+/tmp
+*.tmp
+
+# Docker lokal: binary MinIO besar tidak ikut repo (lihat docker/README.md)
+docker/bin/
+
+# Playwright (artefak run)
+test-results*/
+playwright-report*/
+blob-report*/
+.auth/
+.zcode/
+
+# Artefak kerja desain lokal
+.impeccable/
+.design-work/
