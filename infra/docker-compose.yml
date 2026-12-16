@@ -1,0 +1,125 @@
+# Data services LMS — MongoDB (replica set), Redis, Elasticsearch, MinIO, Mailpit.
+# Aplikasi Rust (server/queue/vite) tidak ikut compose ini — jalankan dari root:
+#   npm run dev  (server + queue + vite)
+# Data services:
+#   docker compose -f infra/docker-compose.yml up -d
+# MinIO build butuh binary lokal di infra/bin/ (tidak ikut git, 140 MB).
+#   mongodb 27017 · redis 6379 · minio 9000/9001 · elasticsearch 9200 · mailpit 1025/8025
+# Koneksi dari aplikasi (root .env): 127.0.0.1 — directConnection untuk Mongo.
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    # Replica set wajib (transaksi); cache di-cap untuk hemat RAM.
+    command: ["mongod", "--replSet", "rs1", "--wiredTigerCacheSizeGB", "0.25", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    mem_limit: 512m
+    healthcheck:
+      test: >-
+        mongosh --quiet --eval 'try { rs.status().ok ? quit(0) : quit(1) } catch { quit(1) }'
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  mongo-init:
+    image: mongo:7
+    container_name: mongo-init
+    depends_on:
+      - mongodb
+    # Inisialisasi replica set sekali saja.
+    entrypoint: >
+      bash -c "
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          mongosh --quiet --host mongodb --eval '
+            try { rs.status().ok } catch (e) {
+              rs.initiate({_id: \"rs1\", members: [{_id: 0, host: \"mongodb:27017\"}]})
+            }
+          ' && exit 0
+          sleep 3
+        done
+        exit 1"
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    # Sesi + cache + queue — tanpa persistensi (dev).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+
+  minio:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.minio
+    container_name: minio
+    ports:
+      - target: 9000
+        published: "9000"
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: host
+      - target: 9001
+        published: "9001"
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: host
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lmsadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-LmsDevAdmin2026!}
+    volumes:
+      - minio_data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # UI web
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+  es_data:
+  minio_data:

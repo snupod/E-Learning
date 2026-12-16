@@ -1,0 +1,68 @@
+flowchart TD
+    %% COLOR DEFINITIONS
+    classDef public fill:#e1f5fe,stroke:#0288d1,stroke-width:2px,color:#01579b;
+    classDef student fill:#e8f5e9,stroke:#388e3c,stroke-width:2px,color:#1b5e20;
+    classDef instructor fill:#fff3e0,stroke:#f57c00,stroke-width:2px,color:#e65100;
+    classDef admin fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#4a148c;
+
+    %% ALUR PUBLIK & PENDAFTARAN
+    subgraph PUBLIC["1. ALUR PUBLIK & REGISTRASI"]
+        A[Pengunjung Web / Landing Page] --> B{Pencarian & Katalog Course}
+        B --> C[Halaman Detail Course / Landing Page Course]
+        C -->|Lihat Sample Video| D[Free Preview Video]
+        A --> E{Registrasi / Login}
+        E -->|Role: Siswa| F[Dashboard Siswa]
+        E -->|Role: Pengajar| G[Dashboard Pengajar]
+        E -->|Role: Admin| H[Dashboard Admin]
+    end
+
+    %% ALUR SISWA
+    subgraph STUDENT["2. ALUR SISWA (STUDENT WORKFLOW)"]
+        F --> I[Pilih Course di Katalog]
+        I --> J[Halaman Checkout / Cart]
+        J --> K[Payment Gateway Payment Process]
+        K -->|Pembayaran Berhasil| L[Akses Pembelajaran / Enrolled]
+
+        L --> M[Video Player & Player Module]
+        M --> N{Aktivitas Belajar}
+        N -->|Tonton Video| O[Progress Tracker + Auto Save]
+        N -->|Kerjakan Kuis| P[Sistem Kuis & Penilaian]
+        N -->|Tanya Jawab| Q[Forum Q&A per Modul]
+
+        O --> R{Progress 100%?}
+        R -->|Ya| S[Generasi Certificate PDF]
+    end
+
+    %% ALUR PENGAJAR
+    subgraph INSTRUCTOR["3. ALUR PENGAJAR (INSTRUCTOR WORKFLOW)"]
+        G --> T[Course Builder]
+        T --> U[Upload Video, PDF, & Buat Kuis]
+        U --> V[Atur Harga, Deskripsi, & Metadata]
+        V --> W[Submit Course untuk Review Admin]
+
+        G --> X[Dashboard Analytics]
+        X --> Y[Laporan Penjualan & Jumlah Siswa]
+        X --> Z[Panel Q&A & Ulasan Siswa]
+        X --> AA[Pengajuan Penarikan Dana / Payout]
+    end
+
+    %% ALUR ADMIN
+    subgraph ADMIN["4. ALUR ADMIN (ADMIN WORKFLOW)"]
+        H --> AB{Fitur Moderasi & Kelola}
+        AB -->|Review Submission| AC[Review & Approve / Reject Course]
+        AC -->|Approve| AD[Course Terbit di Katalog Publik]
+
+        AB -->|Manajemen Keuangan| AE[Proses Payout Pengajar & Fee Platform]
+        AB -->|Promosi & Diskon| AF[Buat Kode Kupon / Diskon Massal]
+        AB -->|Manajemen Pengguna| AG[Manajemen User, Suspend, & Log Transaksi]
+    end
+
+    %% HUBUNGAN ANTAR ALUR
+    C -->|Tombol Beli| J
+    W --> AC
+    AE --> AA
+
+    class A,B,C,D,E public;
+    class F,I,J,K,L,M,N,O,P,Q,R,S student;
+    class G,T,U,V,W,X,Y,Z,AA instructor;
+    class H,AB,AC,AD,AE,AF,AG admin;

@@ -1,0 +1,95 @@
+STATUS PERBAIKAN MEDIVISTA
+Diperbarui: 23 November 2026
+
+Hasil ini berdasarkan kode dan pengujian lokal. Laporan disertakan dalam commit perbaikan; status deploy server belum diverifikasi.
+
+GLOBAL
+1. Kupon - FIX LOKAL
+   Diskon dapat mencapai 100%. Total Rp0 diselesaikan tanpa gateway dan akses kursus diberikan.
+   Harga awal kursus berbayar minimal Rp1.000; kursus gratis tetap boleh Rp0.
+   Kupon tetap mendukung kursus lama berharga Rp10 dipotong Rp10.
+2. Sesi login - TERJAWAB
+   Logout setelah 24 jam tidak aktif. Aktivitas pengguna dan pemutaran video memperpanjang sesi. Pergantian hari tidak memutus sesi. Refresh latar belakang tidak memperpanjang batas nonaktif. Access token maksimal 15 menit.
+3. Footer IP - FIX LOKAL
+   Web RME menuju /web-rme, halaman Segera Hadir sesuai arahan pengguna.
+4. Tata bahasa - SEBAGIAN
+   Label pada alur yang diperbaiki dirapikan. Audit seluruh teks situs belum selesai karena daftar teks yang dimaksud belum terperinci.
+5. OTP - LULUS INTEGRASI LOKAL
+   Playwright memakai API, MongoDB, SMTP dan Mailpit lokal: email diterima, kode dipakai, registrasi berhasil.
+   Pengiriman ke inbox produksi belum diverifikasi. Konfigurasi lokal menggunakan SMTP penampung email, bukan pengiriman keluar.
+6. Lupa kata sandi - FIX LOKAL
+   Tersedia dari halaman masuk: kirim kode, validasi kode, konfirmasi kata sandi, simpan, lalu login ulang.
+   Kode berlaku 10 menit, sekali pakai, maksimal 5 percobaan. Refresh session lama dicabut.
+   Integrasi lokal membuktikan kata sandi lama ditolak dan kata sandi baru diterima.
+7. Estimasi belajar - FIX LOKAL
+   Mentor dapat mengisi/mengedit durasi materi dalam detik. Durasi singkat dibulatkan ke atas ke menit.
+   Jika data durasi belum diisi, tampil penjelasan. Data materi lama perlu diisi mentor.
+8. Video promosi - FIX LOKAL
+   API detail kursus mengirim URL video promosi dan halaman menampilkan pemutar video.
+9. QRIS sandbox - PENDING SESUAI ARAHAN PENGGUNA
+   Verifikasi pembayaran sandbox ditunda. Tidak diklaim sudah diperbaiki melalui transaksi gateway asli.
+
+ADMINISTRATOR
+1. Total Kursus - FIX LOKAL
+   Rincian memuat terbit, review, draft, ditolak, dan arsip.
+2. Pratinjau terkunci/Next - FIX LOKAL
+   Preview admin/mentor membuka seluruh materi tanpa harus menyelesaikan tahap sebelumnya.
+3. Pendapatan QRIS/VA - FIX LOKAL
+   Seluruh halaman transaksi diambil, bukan hanya 100 transaksi pertama.
+   Total dihitung dari status settlement, termasuk pembayaran QRIS dan virtual account.
+   Tes 101 transaksi membuktikan halaman kedua ikut dihitung dan bisa dicari.
+   Pengujian gateway asli tetap pending bersama QRIS.
+4. Konfirmasi kupon - FIX LOKAL
+   Buat, aktifkan/nonaktifkan, dan hapus kupon meminta konfirmasi. Pembatalan ikut diuji.
+
+MENTOR
+1. Opsi Esai - TERSEDIA (PERBAIKAN SEBELUMNYA SUDAH DI-PUSH)
+2. Single Choice dan Multiple Selection - TERSEDIA (SUDAH DI-PUSH)
+3. Kuis belum ditempatkan di modul/unit - DISEMBUNYIKAN (SUDAH DI-PUSH)
+4. Materi diskusi - KONTRAK DIPERBAIKI (SUDAH DI-PUSH); tes tambah diskusi lulus.
+5. Status bergaris bawah - DIGANTI SPASI (SUDAH DI-PUSH)
+6. Admin/mentor otomatis menjadi peserta - FIX LOKAL
+   Preview tidak lagi menulis enrollment. Diuji untuk admin/mentor yang sudah maupun belum terdaftar.
+   Data enrollment salah yang telanjur tersimpan belum dibersihkan; memerlukan identifikasi data riwayat.
+7. Teks sertifikat - FIX LOKAL
+   Teks berada di dalam kotak, label di atas kotak, ukuran mengikuti skala halaman PDF 842pt.
+   Font nama/kode diselaraskan dengan PDF. Drag mempertahankan titik pegangan agar teks tidak meloncat.
+   Tes memeriksa ukuran kotak, perpindahan koordinat, dan payload penyimpanan template.
+
+PELAJAR
+1. Video wajib 1x tanpa skip pada tontonan pertama. Setelah tercatat selesai, pemutaran ulang boleh skip; kecepatan tetap 1x. SUDAH DI-PUSH, regresi lulus.
+2. Ukuran tombol kirim tugas - SUDAH DI-PUSH, regresi lulus.
+3. Jawaban lebih dari satu - SUDAH DI-PUSH, regresi pemilihan dan penilaian lulus.
+
+BUKTI PENGUJIAN
+- Suite utama Playwright: 82 lulus, termasuk integrasi OTP/SMTP lokal.
+- Proyek: chromium, desktop-preview, mobile, mobile-small, tablet.
+- Seluruh 82 tes memiliki screenshot, video WEBM, dan trace ZIP.
+- Tes tambahan durasi/diskusi: 2 lulus, seluruhnya memiliki screenshot, video, trace.
+- Tes tambahan detail kursus/sertifikat: 2 lulus, seluruhnya memiliki screenshot, video, trace.
+- Tes API penuh: 147 lulus. Setelah penambahan aturan harga, regresi skema/kupon/checkout juga lulus.
+- Build API dan web: lulus. Lint web: 0 error, 12 peringatan yang ada pada kode.
+- git diff --check: lulus.
+
+LOKASI ARTEFAK (relatif ke D:/medivista)
+- playwright-report/index.html
+- test-results/ (82 video, 82 trace, 393 screenshot termasuk screenshot langkah)
+- playwright-report-duration/index.html dan test-results-duration/
+- playwright-report-final-additions/index.html dan test-results-final-additions/
+
+BATAS VERIFIKASI
+- QRIS sandbox ditunda oleh pengguna.
+- SMTP/inbox produksi belum diuji.
+- Data peserta lama belum dibersihkan.
+- Tata bahasa seluruh situs belum diaudit menyeluruh.
+- Hasil Playwright kebanyakan memakai API mock; tes auth-mailpit memakai API, MongoDB, dan SMTP lokal asli.
+
+PEMBARUAN SESI NONAKTIF 24 JAM
+- Menggantikan aturan logout pukul 00.00 WIB sesuai arahan pengguna terbaru.
+- Sesi aktif tetap lanjut meski melewati tengah malam atau 24 jam sejak login.
+- Klik, mengetik, scroll, dan menonton video dihitung sebagai aktivitas.
+- Aktivitas dilaporkan ke API, dibatasi paling sering sekali per menit.
+- Refresh latar belakang tidak memperpanjang expiry. Sesi yang sudah nonaktif 24 jam ditolak sebelum dapat diperpanjang.
+- Web mengakhiri sesi saat batas nonaktif tercapai atau tab dibuka kembali.
+- 154 tes API dan 7 tes Playwright autentikasi, video, dan sesi nonaktif lulus.
+- Build API/web lulus. Bukti: playwright-report-session/index.html dan test-results-session/.

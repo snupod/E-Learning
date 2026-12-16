@@ -1,0 +1,207 @@
+DAFTAR TEMUAN & RENCANA PERBAIKAN UAT TEKNIS — LMS ARJUNA INSIGHT
+Sumber      : Laporan_A_UAT_Teknis_LMS_Arjuna_Insight.pdf
+Tanggal Uji : Kamis, 19 November 2026 (09:39-11:20 WIB)
+Lingkungan  : https://lms.asvuro.com/
+Verdict     : HOLD (62 kasus: PASS 38, FAIL 18, BLOCKED 4, NOT TESTED 2)
+
+======================================================================
+1. PRIORITAS P0 — BLOCKER PELUNCURAN (CRITICAL & HIGH)
+======================================================================
+
+[-] BUG-01 (Critical / P0 — Public) [DILEWATI — ditangani melalui pemeriksaan/moderasi Admin sebelum rilis]
+    Judul   : Gambar kursus publik [DEMO] berisi screenshot halaman error Laravel yang membuka detail database
+    Halaman : /courses/demo-telemedicine-untuk-klinik-primer, /courses
+    Temuan  : Hero & kartu katalog menampilkan halaman "Internal Server Error — Illuminate\Database\QueryException"
+              yang memuat nama user DB, nama DB, host/port, potongan SQL dengan ID sesi, versi Laravel/PHP, dan IP internal.
+    Aksi    : - Ganti thumbnail segera & hapus file bermasalah dari storage/CDN
+              - Audit seluruh media publik yang diunggah
+              - Rotasi kredensial DB yang terlihat & pastikan debug page mati di semua lingkungan
+    Terima  : Tidak ada gambar berisi kode, error, atau data teknis di halaman publik; kredensial sudah dirotasi.
+
+[x] BUG-02 (Critical / P0 — Student)
+    Judul   : Kursus selesai 100% "LULUS" dan sertifikat terbit tanpa kuis/tugas
+    Halaman : /belajar/<id>, /belajar (Kursus Saya), Ambil Sertifikat
+    Temuan  : Setelah 3 materi, progres menjadi 100% + LULUS + Ambil Sertifikat (mis. LMS-0AP0-0EAG)
+              meskipun kuis & tugas esai pada kursus tidak pernah dikerjakan/tampil.
+    Aksi    : - Hitung kelulusan dari seluruh item wajib (materi + kuis + tugas)
+              - Blokir penerbitan sertifikat sampai semua penilaian wajib lulus
+    Terima  : Kursus dengan kuis/tugas wajib tidak bisa 100%/LULUS/sertifikat sebelum seluruh penilaian wajib lulus.
+
+[x] BUG-03 (High / P0 — Student & Mentor)
+    Judul   : Kuis dan tugas buatan Mentor tidak tampil di halaman belajar; pengumpulan & penilaian tidak bisa diuji
+    Halaman : /belajar/<id>; Mentor > Tugas > Pengumpulan
+    Temuan  : Unit 2.1 hanya menampilkan Forum Diskusi (TERKUNCI). Halaman belajar tidak memanggil API tugas;
+              di sisi Mentor tampil "0 PENGUMPULAN".
+    Aksi    : - Render item Tugas (pilihan ganda & esai) di unit/akhir kursus pada Learn.tsx
+              - Sambungkan endpoint pengumpulan tugas (teks & file)
+              - Tampilkan nilai & feedback Mentor kembali ke Student
+    Terima  : Student dapat mengirim teks/file; Mentor melihat, memberi nilai & feedback; Student melihat hasil setelah refresh.
+
+======================================================================
+2. PRIORITAS P1 — ALUR INTI & KEPERCAYAAN PUBLIK
+======================================================================
+
+[x] BUG-04 (High / P1 — Mentor)
+    Judul   : Form kuis Mentor tidak punya batas nilai, jumlah percobaan, atau waktu; label kurikulum menyebut "endpoint khusus"
+    Temuan  : Wizard Tugas Pilihan Ganda 3 langkah hanya berisi judul, instruksi, soal + kunci tanpa batas nilai/percobaan.
+              (Update: batas minimal nilai `passScore` & batas maksimal percobaan `maxAttempts` sudah ditambahkan di Tugas Pilihan Ganda dan Panel Kuis).
+    Aksi    : Pastikan batas nilai & batas percobaan konsisten di form kuis/tugas Mentor dan hapus sisa teks developer
+              ("buat materi Kuis lewat endpoint khusus").
+    Terima  : Mentor membuat kuis 70% / 3 percobaan dari UI dan Student melihat aturan yang sama.
+
+[x] BUG-05 (High / P1 — Student)
+    Judul   : Kunci jawaban tampil setelah jawaban salah, padahal masih ada percobaan
+    Halaman : /belajar/<id>?lectureId=...
+    Temuan  : Setelah jawaban salah dengan percobaan tersisa 2, kunci jawaban langsung tampil ("✗ Salah · kunci: ...").
+              (Update: kunci jawaban disembunyikan selama percobaan tersisa, sisa percobaan dihitung dinamis, serta tampil kartu Nilai Anda, Minimum Nilai, Jawaban Benar/Salah, Sisa Percobaan, dan tombol Coba Lagi).
+    Aksi    : Sembunyikan kunci jawaban di response API & QuizRunner/AssignmentRunner selama !passed dan attemptsLeft > 0.
+    Terima  : Setelah jawaban salah saat percobaan masih tersisa (> 0), kunci jawaban tidak tampil dan siswa dapat mengklik Coba Lagi.
+
+[ ] BUG-06 (High / P1 — Semua Peran)
+    Judul   : Sesi kadang hilang intermiten dan pengguna kembali ke Login
+    Temuan  : Diarahkan ke /login saat membuka editor/pratinjau atau memuat beberapa halaman beruntun dalam frame sama;
+              tombol Masuk sempat kembali kosong tanpa pesan saat login berlangsung ~6.4 dtk.
+    Aksi    : - Cegah race condition rotasi refresh token saat permintaan paralel (grace period/lock)
+              - Pastikan indikator loading aktif pada tombol Masuk selama request berjalan
+    Terima  : 2 jam penggunaan normal pada 2 tab tanpa logout tak terduga; tombol Masuk menampilkan status proses.
+
+[~] BUG-07 (Medium / P1 — Semua Peran) [SEBAGIAN SELESAI DI d28e1a5]
+    Judul   : Respons lambat pada aksi inti dan layar putih saat halaman dibuka
+    Temuan  : POST progress 10.7 dtk, enrollments 15.6 dtk, certificates/issue 16.3 dtk, kuis 6-20 dtk;
+              FCP /courses 6.3 dtk, editor Mentor 14.3 dtk, /admin/review 10-15 dtk layar putih tanpa loader.
+              (Update d28e1a5: skeleton DashStat di Admin dashboard sudah ditambahkan).
+    Aksi    : Optimalkan endpoint tulis (progress, enroll, issue, quiz) & auth bootstrap; jangan blok render; tambah skeleton.
+    Terima  : p95 aksi tulis < 3 dtk, FCP < 2.5 dtk pada 3 kali percobaan.
+
+[x] BUG-08 (High / P1 — Public)
+    Judul   : Email verifikasi bermerek "MediVista" dan dikirim dari alamat Gmail pribadi
+    Temuan  : Subjek "Kode verifikasi email Medivista", isi "MediVista", pengirim @gmail.com.
+    Aksi    : Ganti template & nama merek ke Arjuna Insight; kirim lewat domain resmi dengan SPF/DKIM/DMARC.
+    Terima  : Email OTP dari domain resmi Arjuna Insight, lolos SPF/DKIM, tanpa kata MediVista.
+
+[x] BUG-09 (High / P1 — Public)
+    Judul   : Halaman Privasi, Ketentuan, dan Tentang Kami kosong
+    Halaman : /privasi, /ketentuan, /tentang-kami
+    Temuan  : Ketiganya menampilkan "Konten halaman ini belum tersedia."
+    Aksi    : Isi konten resmi ketiga halaman (seed/Admin > Halaman) dan tautkan dari form registrasi.
+    Terima  : Ketiga halaman berisi konten final yang disetujui.
+
+[ ] BUG-10 (High / P1 — Public / Student)
+    Judul   : Tidak ada fitur "Lupa password"
+    Halaman : /login
+    Temuan  : Hanya ada Email, Password, Masuk, Google, dan "Daftar di sini".
+    Aksi    : Tambahkan alur reset password via OTP email + tautan "Lupa password?" di /login.
+    Terima  : Pengguna dapat melakukan reset password sendiri lewat email OTP dan login kembali.
+
+[ ] BUG-13 (Medium / P1 — Public)
+    Judul   : Konten publik belum siap: kursus DEMO sebagai unggulan, artikel uji publik, thumbnail screenshot desktop
+    Halaman : /, /courses, /artikel, kartu kursus
+    Temuan  : Beranda menampilkan "[DEMO] ... (contoh dummy)"; artikel publik "Testing Judul artikel" dengan gambar QR;
+              thumbnail berupa screenshot terminal; teks statis "Saat ini tersedia satu program kursus" padahal katalog 3.
+    Aksi    : Bersihkan/arsipkan konten uji sebelum launch, tetapkan kursus unggulan nyata, dan buat teks jumlah program dinamis.
+    Terima  : Tidak ada konten berlabel DEMO/Testing di halaman publik.
+
+======================================================================
+3. PRIORITAS P2 — VALIDASI, UX, KEAMANAN FORM, & AKSESIBILITAS
+======================================================================
+
+[ ] BUG-11 (Medium / P2 — Mentor)
+    Judul   : Validasi file lemah: file palsu .jpg diterima dan merusak thumbnail; PDF 0 KB diterima di form
+    Aksi    : Validasi ukuran file (> 0 byte), MIME, dan magic bytes (JPEG/PNG/WebP/PDF) di klien & server + pesan ID.
+    Terima  : File palsu dan file 0 KB ditolak dengan pesan jelas; thumbnail lama tetap aman.
+
+[x] BUG-12 (Medium / P2 — Mentor / Student)
+    Judul   : Opsi "Izinkan siswa mengunduh file" tidak tersimpan; larangan unduh tidak efektif
+    Temuan  : Centang unduh tidak bertahan setelah create/edit; Student melihat "UNDUH DINONAKTIFKAN" namun viewer PDF tetap bisa mengunduh.
+    Aksi    : Simpan & muat flag materialDownloadable dengan benar; gunakan viewer/parameter yang membatasi tombol unduh bila dinonaktifkan.
+    Terima  : Flag tersimpan dan perilaku viewer Student sesuai pengaturan Mentor.
+
+[ ] BUG-14 (Medium / P2 — Public)
+    Judul   : Tautan e-RM menuju IP mentah lewat HTTP
+    Halaman : Footer "Web RME", kartu "erm.arjunainsight.ai" di beranda
+    Aksi    : Arahkan URL default e-RM dan AI Tools ke domain HTTPS resmi yang sesuai label.
+    Terima  : Semua tautan ekosistem memakai HTTPS dan sesuai dengan domain label.
+
+[~] BUG-15 (Medium / P2 — Public / Preview) [SEBAGIAN SELESAI — Yang dipelajari & Prasyarat tampil di bawah Deskripsi]
+    Judul   : Detail kursus publik & pratinjau tidak menampilkan "Yang dipelajari" & "Prasyarat" yang diisi Mentor di bawah deskripsi; durasi/jumlah modul salah
+    Halaman : /courses/<slug>, /belajar/<id>?preview=1
+    Temuan  : Menampilkan teks generik alih-alih input Mentor; prasyarat tidak tampil di bawah deskripsi saat pratinjau kursus; Modul 2 "0 materi"; "Estimasi belajar —".
+    Aksi    : Render outcomes (learnings) & requirements asli di editor Mentor, tab Gambaran Umum (pratinjau & siswa), dan halaman detail publik tepat di bawah Deskripsi; hitung total materi & durasi secara akurat.
+    Terima  : Halaman detail & pratinjau menampilkan isian Mentor (Yang dipelajari & Prasyarat di bawah Deskripsi), jumlah materi, dan durasi yang akurat.
+
+[ ] BUG-16 (Medium / P2 — Student / Mentor)
+    Judul   : Klaim sertifikat tanpa umpan balik; desain sertifikat belum final ("LMS Medroid", tanpa URL/QR verifikasi)
+    Aksi    : Tampilkan toast konfirmasi + unduh/buka PDF; perbarui template sertifikat ke merek Arjuna Insight, nama/jabatan pelatih, serta URL/QR verifikasi.
+    Terima  : Klaim memberi konfirmasi & PDF valid; desain sertifikat disetujui PO.
+
+[ ] BUG-17 (Medium / P2 — Mentor / Student)
+    Judul   : Arsip memutus akses peserta tanpa pesan; Batalkan Arsip mengembalikan kursus ke DRAFT
+    Aksi    : Tampilkan banner jelas bahwa kursus diarsipkan (atau pertahankan akses peserta terdaftar) dan simpan status asal saat arsip/pulih.
+    Terima  : Perilaku arsip/pulihkan terdokumentasi dan informatif bagi peserta & mentor.
+
+[ ] BUG-18 (Medium / P2 — Admin)
+    Judul   : Password di form Tambah Pengguna terlihat jelas (input type="text"); placeholder bermerek MediVista; ubah role tanpa konfirmasi
+    Aksi    : Ubah input password Admin ke type="password" dengan toggle intip, ganti placeholder ke domain resmi, dan minta konfirmasi saat ubah role.
+    Terima  : Password tersembunyi; perubahan role meminta konfirmasi eksplisit.
+
+[ ] BUG-19 (Medium / P2 — Mentor)
+    Judul   : Tanya Jawab Mentor tanpa konteks unit/materi dan tanpa riwayat jawaban
+    Halaman : /mentor/tanya-jawab
+    Aksi    : Tampilkan konteks unit/materi + tautan pada kartu pertanyaan, serta tab filter Belum Dijawab / Sudah Dijawab.
+    Terima  : Mentor dapat melihat konteks materi dan meninjau riwayat pertanyaan yang sudah dijawab.
+
+[ ] BUG-20 (Medium / P2 — Admin / Mentor)
+    Judul   : Menu panel Admin/Mentor tersembunyi di strip geser horizontal; tabel Admin terpotong di mobile (390 px & 768 px)
+    Aksi    : Pastikan drawer/hamburger menu Admin & Mentor mudah diakses pada 390/768 px dan ubah tabel Admin agar tidak terpotong di mobile.
+    Terima  : Semua menu dan aksi Admin/Mentor dapat diakses tanpa horizontal overflow di 390/768 px.
+
+[~] BUG-21 (Medium / P2 — Semua) [SEBAGIAN SELESAI DI 4b1ca90]
+    Judul   : Aksesibilitas: label form tidak terhubung, fokus tidak terlihat di dropdown, kontras teks kecil, urutan hanya drag
+    Temuan  : Field Tambah Kursus & Tambah Pengguna tanpa label aksesibel; fokus dropdown tidak terlihat; kontras teks tag & TANYA ARJUNA < 4.5:1;
+              drag native HTML5 blocked di kontrol browser tanpa tombol naik/turun.
+    Aksi    : Hubungkan <label htmlFor>, tambah styling :focus-visible, naikkan rasio kontras teks >= 4.5:1, dan tambah tombol naik/turun keyboard pada urutan materi/tugas.
+    Terima  : Audit aksesibilitas Keyboard + kontras lulus pada form & katalog.
+
+======================================================================
+4. PRIORITAS P3 — KONSISTENSI LABEL, UMPAN BALIK, & HAL KECIL
+======================================================================
+
+[ ] BUG-22 (Low / P3 — Semua)
+    Judul   : Bahasa & label tidak konsisten ("PENDING_REVIEW", "REJECTED", "peran student/mentor", "Instructor" vs "Mentor",
+              "Login" vs "Masuk", "Continue with Google", pesan validasi browser Inggris, tombol & nama terpotong di header)
+    Aksi    : Gunakan kamus label Bahasa Indonesia yang seragam dan pesan validasi kustom.
+
+[~] BUG-23 (Low / P3 — Mentor / Admin) [SEBAGIAN SELESAI DI d28e1a5]
+    Judul   : Umpan balik status kurang: checklist tidak update sampai reload (sudah di d28e1a5);
+              Tolak/Setujui Admin tanpa toast & konfirmasi; tab DITOLAK Admin tidak menampilkan catatan penolakan.
+    Aksi    : Tambahkan toast & dialog konfirmasi pada aksi Setujui/Tolak Admin, serta tampilkan catatan penolakan di tab DITOLAK.
+
+[ ] BUG-24 (Low / P3 — Mentor)
+    Judul   : Akses URL editor kursus milik mentor lain (/mentor/courses/<id>) menampilkan skeleton tanpa akhir
+    Aksi    : Tangani status 403/404 dengan tampilan pesan "Anda tidak punya akses" + tombol kembali ke daftar kursus.
+
+[ ] BUG-25 (Low / P3 — Student / Mentor)
+    Judul   : Hal kecil — thumbnail kartu Kursus Saya hanya teks "[K"/"[T"; foto profil mentor 1x1 px lolos checklist "Profil lengkap";
+              video dapat diselesaikan dengan menggeser ke akhir; registrasi membuka info bahwa email sudah terdaftar
+    Aksi    : Tampilkan thumbnail kursus pada kartu Kursus Saya; validasi dimensi minimum foto profil; tentukan kebijakan durasi tonton minimal; putuskan kebijakan pesan email ganda.
+
+======================================================================
+5. REQUIREMENT GAP TAMBAHAN (MATRIKS UAT)
+======================================================================
+
+[ ] TC-A08 (FAIL — Admin)
+    Laporan progres & nilai per peserta di panel Admin (saat ini Admin hanya menampilkan angka agregat total,
+    belum ada rincian progres/nilai per peserta per kursus).
+
+[ ] TC-A07 (NOT TESTED — Admin / Mentor)
+    Cohort, jadwal, dan tautan Live Session — kontrol tidak ditemukan di menu Admin/Mentor yang terlihat;
+    konfirmasi kembali ke PO apakah masuk scope launch.
+
+======================================================================
+6. RELEASE GATE PELUNCURAN
+======================================================================
+1. Tidak ada gambar/konten publik berisi data teknis atau berlabel DEMO/Testing (BUG-01, BUG-13).
+2. Uji penerimaan utama lulus end-to-end dengan akun baru:
+   Mentor buat kuis + tugas -> Student mengerjakan & mengirim -> Mentor menilai & memberi feedback -> Student melihat nilai -> LULUS & sertifikat terbit hanya setelah penilaian lulus (BUG-02, BUG-03, BUG-04, BUG-05).
+3. Halaman Privasi, Ketentuan, Tentang Kami terisi (BUG-09); email OTP bermerek resmi Arjuna Insight (BUG-08); fitur Lupa Password tersedia (BUG-10).
+4. Tidak ada logout tak terduga selama 2 jam pemakaian dengan 2 tab (BUG-06); p95 aksi tulis < 3 dtk dan FCP < 2.5 dtk (BUG-07).
