@@ -101,10 +101,11 @@ Peta modul LMS (urutan arah dependensi, dari paling dasar):
 
 ## Migrasi data (Mongo → MariaDB)
 
-- Satu script konversi per collection (`scripts/konversi/`), dijalankan dry-run dulu (hitung jumlah, sample), baru `--write`.
+- Mongo lama kosong — tidak ada yang dikonversi; Mongo sudah tidak terpakai.
+- Bila suatu saat ada data lama untuk dipulihkan: script konversi ada di riwayat git
+  (hapus pada commit setelah `ba22016`), jalankan Mongo sesaat via `docker run mongo:7`.
 - Sumber kebenaran perilaku = riwayat git aplikasi lama (`apps/api` sebelum commit `d23c967`) dan ringkasannya di `CATATAN/`.
-- Konversi idempoten: jalankan ulang tidak menduplikasi data.
-- Id Mongo tidak dipertahankan; relasi dipetakan ulang lewat kunci alamiah (email, slug, kode).
+- Konversi harus idempoten; id Mongo tidak dipertahankan; relasi dipetakan ulang lewat kunci alamiah (email, slug, kode).
 
 ## Kebersihan kode
 
