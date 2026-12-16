@@ -34,7 +34,8 @@ pub fn routes(route: &mut Router) {
     crate::modules::belajar::handlers::halaman::routes_halaman(route);
     crate::modules::sosial::handlers::halaman::routes_halaman(route);
     crate::modules::pembayaran::handlers::halaman::routes_halaman(route);
-    crate::modules::ai::handlers::halaman::routes_halaman(route);
+    // Modul ai tidak punya halaman web — UI-nya app terpisah (Web AI, /5174)
+    // yang memakai API AI via Bearer token.
 
     route.fallback(async || laravel::abort(404));
 }

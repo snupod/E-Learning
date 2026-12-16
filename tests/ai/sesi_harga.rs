@@ -5,7 +5,7 @@ use app::modules::ai::domain::harga::{
     ProdukLangganan, ProdukTopup, format_rupiah, hitung_pajak, label_topup_custom, sanitasi_langganan, sanitasi_topup,
     validasi_topup_custom,
 };
-use app::modules::ai::domain::sesi::{JUDUL_BAWAAN, boleh_tambah_pesan, judul_untuk, teks_relay};
+use app::modules::ai::domain::sesi::{JUDUL_BAWAAN, boleh_tambah_pesan, judul_untuk, potongan_delta, teks_relay};
 use app::modules::ai::domain::token::{TarifToken, biaya_mikro, estimasi_token, mikro_ke_rupiah};
 
 #[test]
@@ -92,6 +92,19 @@ fn gagal_ai_sesi_batas_pesan() {
 fn peringatan_ai_sesi_tanpa_peringatan() {
     // Pesan pertama kosong tidak mengubah judul bawaan.
     assert_eq!(judul_untuk("", JUDUL_BAWAAN), JUDUL_BAWAAN);
+}
+
+#[test]
+fn sukses_ai_sesi_potongan_delta() {
+    // 2 kata per potongan; pemisah ikut potongan di depannya, sisa kata
+    // jadi potongan penutup.
+    assert_eq!(potongan_delta("Balasan layanan uji"), vec!["Balasan layanan ", "uji"]);
+    // Satu potongan bila teks pendek; kosong tanpa potongan.
+    assert_eq!(potongan_delta("halo"), vec!["halo"]);
+    assert!(potongan_delta("").is_empty());
+    // Gabungan potongan = teks utuh persis (spasi ganda & baris dipertahankan).
+    let teks = "satu  dua\ntiga empat\n\nlima\n";
+    assert_eq!(potongan_delta(teks).concat(), teks);
 }
 
 #[test]

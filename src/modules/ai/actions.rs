@@ -1121,7 +1121,11 @@ pub struct HasilPesan {
     pub session: SesiDto,
     pub usage: UsageDto,
     pub assistant_text: String,
+    /// Id pesan asisten tersimpan (dipakai alur stream SSE pada `done`).
+    pub assistant_id: u64,
     pub rincian: RincianToken,
+    /// Pemakaian yang dilaporkan layanan eksternal (`None` = estimasi).
+    pub rincian_layanan: Option<RincianToken>,
     pub biaya_mikro: i64,
 }
 
@@ -1183,7 +1187,7 @@ pub async fn tambah_pesan(user_id: u64, id: u64, masuk: PesanMasuk) -> HasilPros
     {
         return gagal(sistem(e));
     }
-    if let Err(e) = create!(AiMessage {
+    let asisten = match create!(AiMessage {
         session_id: sesi.id,
         role: PeranPesan::Assistant,
         text: balasan.teks.clone(),
@@ -1191,8 +1195,9 @@ pub async fn tambah_pesan(user_id: u64, id: u64, masuk: PesanMasuk) -> HasilPros
     })
     .await
     {
-        return gagal(sistem(e));
-    }
+        Ok(pesan) => pesan,
+        Err(e) => return gagal(sistem(e)),
+    };
     let mut sesi = sesi;
     let judul_baru = sesi_domain::judul_untuk(&masuk.text, &sesi.title);
     if judul_baru != sesi.title
@@ -1208,9 +1213,83 @@ pub async fn tambah_pesan(user_id: u64, id: u64, masuk: PesanMasuk) -> HasilPros
         session: sesi_dto(&sesi, &pesan),
         usage: konsumsi.usage,
         assistant_text: balasan.teks,
+        assistant_id: asisten.id,
         rincian: konsumsi.rincian,
+        rincian_layanan: balasan.rincian,
         biaya_mikro: konsumsi.biaya_mikro,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Stream pesan SSE (gaya console): perilaku PERSIS tambah_pesan, potongan
+// jawaban dipecah lapisan handler.
+// ---------------------------------------------------------------------------
+
+/// Nilai `kind` peristiwa `error` SSE pada stream pesan (kontrak frontend).
+pub const STREAM_LAYANAN: &str = "service_unavailable";
+pub const STREAM_SALDO: &str = "insufficient_balance";
+pub const STREAM_TERLARANG: &str = "forbidden";
+/// Di luar tiga jenis kontrak: sesi mencapai batas pesan (dilaporkan jujur).
+pub const STREAM_BATAS_SESI: &str = "message_limit";
+/// Di luar tiga jenis kontrak: kegagalan lain (DB dkk.).
+pub const STREAM_INTERNAL: &str = "internal";
+
+/// Galat alur stream pesan: jenis `kind` peristiwa `error` + pesan klien.
+pub struct GalatStream {
+    pub kind: &'static str,
+    pub pesan: String,
+}
+
+/// Hasil alur stream pesan: jawaban utuh + pemakaian yang dilaporkan
+/// layanan (`None` = tidak dilaporkan) + id pesan asisten tersimpan.
+pub struct HasilStream {
+    pub balasan: String,
+    pub rincian: Option<RincianToken>,
+    pub message_id: u64,
+}
+
+/// Petakan galat `tambah_pesan` ke jenis peristiwa `error` kontrak:
+/// layanan gagal → `service_unavailable`, tagihan ditolak (saldo kurang /
+/// kuota habis) → `insufficient_balance`, sesi bukan milik → `forbidden`.
+fn galat_stream(galat: Galat) -> GalatStream {
+    let kind = if galat.pesan == sesi_domain::PESAN_LAYANAN_TIDAK_TERSEDIA {
+        STREAM_LAYANAN
+    } else if galat.pesan == konsumsi_domain::PESAN_SALDO_KURANG || galat.pesan == konsumsi_domain::PESAN_KUOTA_HABIS {
+        STREAM_SALDO
+    } else if galat.jenis == JenisGalat::TidakAda {
+        STREAM_TERLARANG
+    } else if galat.jenis == JenisGalat::TidakValid {
+        STREAM_BATAS_SESI
+    } else {
+        STREAM_INTERNAL
+    };
+    GalatStream {
+        kind,
+        pesan: galat.pesan,
+    }
+}
+
+/// Alur kirim pesan untuk stream SSE: perilaku PERSIS `tambah_pesan`
+/// (relay sekali, konsumsi SETELAH jawaban sukses, tanpa lampiran; pesan
+/// tamu tidak lewat sini). Handler memecah jawaban jadi peristiwa `delta`.
+pub async fn kirim_pesan_stream(user_id: u64, id: u64, teks: &str) -> Result<HasilStream, GalatStream> {
+    match tambah_pesan(
+        user_id,
+        id,
+        PesanMasuk {
+            text: teks.to_owned(),
+            attachments: Vec::new(),
+        },
+    )
+    .await
+    {
+        HasilProses::Sukses(hasil) | HasilProses::DenganPeringatan { nilai: hasil, .. } => Ok(HasilStream {
+            balasan: hasil.assistant_text,
+            rincian: hasil.rincian_layanan,
+            message_id: hasil.assistant_id,
+        }),
+        HasilProses::Gagal(galat) => Err(galat_stream(galat)),
+    }
 }
 
 /// DTO balasan tamu publik (padanan `{reply, guest:true}` lama).

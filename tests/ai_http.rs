@@ -9,7 +9,8 @@
 //! tanpa mutex, aman dijalankan paralel.
 
 use app::modules::ai::models::{
-    AiCreditLedger, AiPricingSettings, AiSubscription, AiSubscriptionPlan, AlasanLedger, StatusLangganan,
+    AiCreditLedger, AiMessage, AiPricingSettings, AiSubscription, AiSubscriptionPlan, AiUsageDaily, AlasanLedger,
+    PeranPesan, StatusLangganan,
 };
 use app::modules::identitas::models::{Role, User};
 use app::modules::pembayaran::models::AiOrder;
@@ -363,6 +364,209 @@ async fn checkout_subscription_plan_menjadi_langganan_aktif(app: Application) ->
         .assert_ok()
         .assert_json_path("plan", "pro")
         .assert_json_path("pro.active", true);
+
+    Ok(())
+}
+
+/// Uraikan badan SSE jadi daftar `(event, data)` berurutan (format
+/// `event: nama\ndata: isi\n\n`; peristiwa tanpa nama = `update`).
+fn urai_sse(badan: &str) -> Vec<(String, String)> {
+    badan
+        .split("\n\n")
+        .filter_map(|blok| {
+            let mut nama = String::new();
+            let mut data = Vec::new();
+            for baris in blok.lines() {
+                if let Some(n) = baris.strip_prefix("event: ") {
+                    nama = n.to_owned();
+                } else if let Some(d) = baris.strip_prefix("data: ") {
+                    data.push(d.to_owned());
+                }
+            }
+            if data.is_empty() {
+                None
+            } else {
+                Some((
+                    if nama.is_empty() { "update".to_owned() } else { nama },
+                    data.join("\n"),
+                ))
+            }
+        })
+        .collect()
+}
+
+#[laravel::test(app = aplikasi_ai_terkonfigurasi)]
+async fn sukses_stream_pesan_delta_done_billing_tercatat_sekali(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("ai-documents.uji.invalid/*", balasan_layanan_uji());
+    let siswa = pengguna(Role::Student).await?;
+
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "documents" }))
+        .await;
+    sesi.assert_ok();
+    let body: serde_json::Value = sesi.json();
+    let id_sesi = body["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    let stream = app
+        .get(format!(
+            "/api/ai/sessions/{id_sesi}/messages/stream?text=Halo%20stream%20uji"
+        ))
+        .acting_as(&siswa)
+        .await;
+    stream.assert_ok().assert_header("content-type", "text/event-stream");
+    let peristiwa = urai_sse(&stream.text());
+    // Urutan kontrak: delta berulang, ditutup satu `done`; penutup `update`
+    // kerangka di belakangnya.
+    let inti: Vec<&(String, String)> = peristiwa.iter().take_while(|(n, _)| n != "update").collect();
+    assert!(inti.len() >= 2, "wajib ada delta + done: {peristiwa:?}");
+    for (nama, _) in &inti[..inti.len() - 1] {
+        assert_eq!(nama, "delta", "urutan: {inti:?}");
+    }
+    assert_eq!(inti.last().expect("done wajib ada").0, "done");
+    // Isi gabungan delta = jawaban utuh layanan (data delta: {"text": ...}).
+    let gabungan: String = inti[..inti.len() - 1]
+        .iter()
+        .map(|(_, d)| {
+            let delta: serde_json::Value = serde_json::from_str(d).expect("delta wajib JSON");
+            delta["text"].as_str().expect("delta wajib membawa text").to_owned()
+        })
+        .collect();
+    assert_eq!(gabungan, "Balasan layanan uji");
+    // done: id pesan asisten + usage yang dilaporkan layanan (11/7/3).
+    let done: serde_json::Value = serde_json::from_str(&inti.last().expect("done").1)?;
+    let asisten = AiMessage::first_where(AiMessage::session_id.eq(id_sesi) & AiMessage::role.eq(PeranPesan::Assistant))
+        .await?
+        .expect("pesan asisten harus tersimpan");
+    assert_eq!(done["message_id"], asisten.id);
+    assert_eq!(asisten.text, "Balasan layanan uji");
+    assert_eq!(done["usage"]["input"], 11);
+    assert_eq!(done["usage"]["output"], 7);
+    assert_eq!(done["usage"]["cache"], 3);
+
+    // Relay sekali; billing tercatat sekali (kuota gratis 1 pesan, 21 token).
+    http.assert_sent_count(1);
+    app.assert_database_count("ai_messages", 2).await;
+    app.assert_database_count("ai_credit_ledger", 0).await;
+    app.assert_database_has(
+        "ai_usage_daily",
+        json!({ "user_id": siswa.id, "user_messages": 1, "tokens_used": 21 }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_stream_tanpa_layanan_error_service_unavailable_tanpa_tagihan(app: Application) -> laravel::Result<()> {
+    let siswa = pengguna(Role::Student).await?;
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "documents" }))
+        .await;
+    let body: serde_json::Value = sesi.json();
+    let id_sesi = body["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    app.get(format!("/api/ai/sessions/{id_sesi}/messages/stream"))
+        .await
+        .assert_status(401);
+
+    let stream = app
+        .get(format!("/api/ai/sessions/{id_sesi}/messages/stream?text=Halo"))
+        .acting_as(&siswa)
+        .await;
+    stream.assert_ok().assert_header("content-type", "text/event-stream");
+    let peristiwa = urai_sse(&stream.text());
+    let galat = peristiwa
+        .iter()
+        .find(|(n, _)| n == "error")
+        .expect("wajib ada peristiwa error");
+    let isi: serde_json::Value = serde_json::from_str(&galat.1)?;
+    assert_eq!(isi["kind"], "service_unavailable");
+    assert!(peristiwa.iter().all(|(n, _)| n != "delta" && n != "done"));
+
+    // Tidak ada pesan, ledger, atau pemakaian tercatat.
+    app.assert_database_count("ai_messages", 0).await;
+    app.assert_database_count("ai_credit_ledger", 0).await;
+    app.assert_database_count("ai_usage_daily", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = aplikasi_ai_terkonfigurasi)]
+async fn gagal_stream_kuota_dan_saldo_habis_error_insufficient_balance(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("ai-documents.uji.invalid/*", balasan_layanan_uji());
+    let siswa = pengguna(Role::Student).await?;
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "documents" }))
+        .await;
+    let body: serde_json::Value = sesi.json();
+    let id_sesi = body["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    // Kuota gratis harian habis, saldo 0: relay dicoba dulu, lalu tagihan ditolak.
+    let tanggal = app::modules::ai::domain::langganan::tanggal_hari_ini(app::adaptor::waktu::sekarang());
+    create!(AiUsageDaily {
+        user_id: siswa.id,
+        date: tanggal,
+        user_messages: 20,
+        ..
+    })
+    .await?;
+
+    let stream = app
+        .get(format!("/api/ai/sessions/{id_sesi}/messages/stream?text=Halo"))
+        .acting_as(&siswa)
+        .await;
+    stream.assert_ok();
+    let peristiwa = urai_sse(&stream.text());
+    let galat = peristiwa
+        .iter()
+        .find(|(n, _)| n == "error")
+        .expect("wajib ada peristiwa error");
+    let isi: serde_json::Value = serde_json::from_str(&galat.1)?;
+    assert_eq!(isi["kind"], "insufficient_balance");
+    assert!(peristiwa.iter().all(|(n, _)| n != "delta" && n != "done"));
+
+    http.assert_sent_count(1);
+    app.assert_database_count("ai_messages", 0).await;
+    app.assert_database_count("ai_credit_ledger", 0).await;
+    // Kuota tidak bertambah meski relay sukses.
+    app.assert_database_has("ai_usage_daily", json!({ "user_id": siswa.id, "user_messages": 20 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_stream_sesi_orang_lain_error_forbidden(app: Application) -> laravel::Result<()> {
+    let siswa = pengguna(Role::Student).await?;
+    let orang_lain = pengguna(Role::Student).await?;
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "documents" }))
+        .await;
+    let body: serde_json::Value = sesi.json();
+    let id_sesi = body["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    let stream = app
+        .get(format!("/api/ai/sessions/{id_sesi}/messages/stream?text=Halo"))
+        .acting_as(&orang_lain)
+        .await;
+    stream.assert_ok();
+    let peristiwa = urai_sse(&stream.text());
+    let galat = peristiwa
+        .iter()
+        .find(|(n, _)| n == "error")
+        .expect("wajib ada peristiwa error");
+    let isi: serde_json::Value = serde_json::from_str(&galat.1)?;
+    assert_eq!(isi["kind"], "forbidden");
+    assert!(peristiwa.iter().all(|(n, _)| n != "delta" && n != "done"));
+    app.assert_database_count("ai_messages", 0).await;
 
     Ok(())
 }

@@ -33,6 +33,7 @@ pub fn routes(route: &mut Router) {
             route.patch("/{id}", handlers::sesi::ganti_judul);
             route.delete("/{id}", handlers::sesi::hapus);
             route.post("/{id}/messages", handlers::sesi::tambah_pesan);
+            route.get("/{id}/messages/stream", handlers::sesi::stream_pesan);
         });
 
     route

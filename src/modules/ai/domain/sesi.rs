@@ -30,6 +30,39 @@ pub fn boleh_tambah_pesan(jumlah_pesan: u64, maks_per_sesi: u64) -> bool {
     jumlah_pesan < maks_per_sesi
 }
 
+/// Jumlah kata tiap potongan `delta` pada stream pesan (kontrak frontend:
+/// 2 kata per potongan, gaya streaming console).
+pub const KATA_PER_DELTA: usize = 2;
+
+/// Pecah jawaban utuh jadi potongan `KATA_PER_DELTA` kata (streaming palsu:
+/// layanan eksternal memang membalas utuh). Spasi/baris tetap di ikutan
+/// potongannya, jadi gabungan semua potongan = teks utuh persis.
+pub fn potongan_delta(teks: &str) -> Vec<String> {
+    // Posisi awal tiap kata; potongan ke-k mencakup kata k..k+1 beserta
+    // pemisah di belakangnya, ditutup tepat sebelum kata ke-k+2.
+    let mulai_kata: Vec<usize> = {
+        let mut posisi = Vec::new();
+        let mut dalam_kata = false;
+        for (i, c) in teks.char_indices() {
+            if c.is_whitespace() {
+                dalam_kata = false;
+            } else if !dalam_kata {
+                dalam_kata = true;
+                posisi.push(i);
+            }
+        }
+        posisi
+    };
+    (0..mulai_kata.len())
+        .step_by(KATA_PER_DELTA)
+        .map(|k| {
+            let awal = if k == 0 { 0 } else { mulai_kata[k] };
+            let batas = mulai_kata.get(k + KATA_PER_DELTA).copied().unwrap_or(teks.len());
+            teks[awal..batas].to_owned()
+        })
+        .collect()
+}
+
 /// Teks yang diteruskan ke layanan AI eksternal, termasuk catatan lampiran
 /// persis lama: `\n\n[Pengguna melampirkan berkas: a, b]`.
 pub fn teks_relay(teks: &str, nama_lampiran: &[String]) -> String {

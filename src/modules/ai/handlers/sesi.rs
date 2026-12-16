@@ -2,12 +2,17 @@
 
 use laravel::auth::Authenticated;
 use laravel::http::Request;
+use laravel::http::sse::{Event, EventStream};
 use laravel::prelude::*;
+use laravel::task;
 use laravel::validation::ValidRequest;
 
 use super::super::actions;
+use super::super::domain::sesi as sesi_domain;
 use super::super::models::Lampiran;
 use super::hasil;
+use crate::adaptor::galat::ke_galat_framework;
+use crate::kernel::galat::{Galat, JenisGalat};
 use crate::modules::identitas::models::User;
 
 /// Masukan buat sesi (padanan `createSessionSchema` lama).
@@ -155,6 +160,73 @@ pub async fn tambah_pesan(
         session: hasil_pesan.session,
         usage: hasil_pesan.usage,
         assistant_text: hasil_pesan.assistant_text,
+    }))
+}
+
+/// Masukan stream pesan (query `text`; kontrak: tanpa lampiran).
+#[laravel::query]
+pub struct KirimStream {
+    pub text: Option<String>,
+}
+
+/// Jeda antar potongan `delta` agar jawaban terasa mengalir (streaming palsu).
+const JEDA_DELTA_MS: u64 = 25;
+
+/// `GET /ai/sessions/{id}/messages/stream?text=...` (terautentikasi):
+/// perilaku bisnis PERSIS `POST /{id}/messages` (relay sekali, konsumsi
+/// billing SETELAH jawaban sukses). Jawaban utuh mengalir sebagai
+/// peristiwa `delta` (2 kata/potongan), ditutup `done` (id pesan asisten +
+/// usage layanan) atau `error` (`kind`: service_unavailable |
+/// insufficient_balance | forbidden) lalu stream tutup.
+pub async fn stream_pesan(
+    Authenticated(aktor): Authenticated<User>,
+    Params(id): Params<u64>,
+    Query(form): Query<KirimStream>,
+) -> laravel::Result<EventStream> {
+    let teks = form.text.unwrap_or_default();
+    if teks.trim().is_empty() {
+        return Err(ke_galat_framework(Galat::baru(
+            JenisGalat::TidakValid,
+            "Teks pesan wajib diisi",
+        )));
+    }
+    let user_id = aktor.id;
+    Ok(EventStream::channel(async move |sender| {
+        match actions::kirim_pesan_stream(user_id, id, &teks).await {
+            Ok(hasil) => {
+                for potongan in sesi_domain::potongan_delta(&hasil.balasan) {
+                    sender
+                        .send(Event::new("delta", Json(serde_json::json!({ "text": potongan }))))
+                        .await?;
+                    task::sleep(std::time::Duration::from_millis(JEDA_DELTA_MS)).await;
+                }
+                sender
+                    .send(Event::new(
+                        "done",
+                        Json(serde_json::json!({
+                            "message_id": hasil.message_id,
+                            "usage": hasil.rincian.map(|r| serde_json::json!({
+                                "input": r.input,
+                                "output": r.output,
+                                "cache": r.cache,
+                            })),
+                        })),
+                    ))
+                    .await?;
+            }
+            Err(galat) => {
+                sender
+                    .send(Event::new(
+                        "error",
+                        Json(serde_json::json!({
+                            "kind": galat.kind,
+                            "message": galat.pesan,
+                        })),
+                    ))
+                    .await?;
+            }
+        }
+        Ok(())
     }))
 }
 

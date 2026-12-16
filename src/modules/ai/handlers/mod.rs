@@ -1,6 +1,5 @@
 //! Handler HTTP modul ai: hanya menerjemahkan HTTP menjadi panggilan aksi.
 
-pub mod halaman;
 pub mod sesi;
 pub mod tagihan;
 
