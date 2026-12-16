@@ -11,6 +11,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // Listen di semua interface (0.0.0.0) — browser yang resolve localhost ke
+    // IPv4 tidak lagi ditolak (Vite default hanya [::1]).
+    host: true,
     proxy: {
       '/api': {
         target: apiTarget,

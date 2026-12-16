@@ -1,0 +1,343 @@
+import { Link, router, useForm } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
+
+import { Button } from '../../components/ui/button';
+import { Input, Label } from '../../components/ui/input';
+import { Select } from '../../components/ui/select';
+import { Textarea } from '../../components/ui/textarea';
+import { cn, formatRupiah } from '../../lib/utils';
+import { MentorNav } from './Dashboard';
+
+/**
+ * Port daftar kursus mentor + form buat kursus (CourseForm lama) ke props
+ * Inertia. Mutasi lewat useForm/router; kunci form snake_case mengikuti
+ * struct input Rust (`SimpanKursus`).
+ */
+
+export interface KartuKursus {
+    id: number;
+    title: string;
+    slug: string;
+    summary: string;
+    price: number;
+    currency: string;
+    status: string;
+    difficulty: string;
+    language: string;
+    studentsCount: number;
+    ratingAvg: number;
+    ratingCount: number;
+    isFree: boolean;
+    mentorId: number;
+    categoryId: number | null;
+    categoryName: string;
+    hasThumbnail: boolean;
+    featured: boolean;
+    rejectionNote: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface KategoriOpsi {
+    id: number;
+    name: string;
+    slug: string;
+    description: string;
+}
+
+interface KursusProps {
+    courses: KartuKursus[];
+    total: number;
+    categories: KategoriOpsi[];
+    filters: { status: string | null };
+}
+
+const DIFFICULTY_OPTIONS = [
+    { value: 'beginner', label: 'Pemula' },
+    { value: 'intermediate', label: 'Menengah' },
+    { value: 'advanced', label: 'Mahir' },
+];
+const LANGUAGE_OPTIONS = [
+    { value: 'id', label: 'Bahasa Indonesia' },
+    { value: 'en', label: 'English' },
+];
+const STATUS_LABELS: Record<string, string> = {
+    draft: 'Draf',
+    pending_review: 'Menunggu Review',
+    published: 'Terbit',
+    rejected: 'Ditolak',
+    archived: 'Diarsip',
+};
+
+export default function Kursus({ courses, total, categories, filters }: KursusProps) {
+    const [learningsText, setLearningsText] = useState('');
+    const [reqsText, setReqsText] = useState('');
+    const form = useForm({
+        title: '',
+        category_id: categories[0]?.id ?? 0,
+        summary: '',
+        description: '',
+        price: 0,
+        difficulty: 'beginner',
+        language: 'id',
+        learnings: [] as string[],
+        requirements: [] as string[],
+        thumbnail_key: '',
+        promo_video_key: '',
+    });
+    form.transform((data) => ({
+        ...data,
+        learnings: learningsText
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        requirements: reqsText
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+    }));
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post('/mentor/courses');
+    };
+
+    return (
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+            <MentorNav active="kursus" />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-extrabold tracking-tight">Kursus Saya</h1>
+                    <p className="mt-1 font-mono text-[11px] tracking-widest text-[#556475] uppercase">
+                        {total} kursus
+                    </p>
+                </div>
+                <Select
+                    aria-label="Filter status"
+                    variant="sm"
+                    className="w-48"
+                    value={filters.status ?? ''}
+                    onChange={(e) =>
+                        router.get('/mentor/kursus', e.target.value ? { status: e.target.value } : {}, {
+                            preserveState: true,
+                        })
+                    }
+                >
+                    <option value="">Semua status</option>
+                    {Object.entries(STATUS_LABELS).map(([v, l]) => (
+                        <option key={v} value={v}>
+                            {l}
+                        </option>
+                    ))}
+                </Select>
+            </div>
+
+            <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
+                <table className="w-full min-w-[820px] text-sm">
+                    <thead>
+                        <tr className="border-b border-[#e6e3f1] text-left font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">
+                            <th className="px-4 py-3">Kursus</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3">Harga</th>
+                            <th className="px-4 py-3">Siswa</th>
+                            <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e6e3f1]">
+                        {courses.length === 0 ? (
+                            <tr>
+                                <td colSpan={5} className="px-4 py-10 text-center text-[#556475]">
+                                    Belum ada kursus pada filter ini.
+                                </td>
+                            </tr>
+                        ) : (
+                            courses.map((c) => (
+                                <tr key={c.id}>
+                                    <td className="px-4 py-3">
+                                        <span className="block font-semibold">{c.title}</span>
+                                        <span className="block font-mono text-[11px] text-[#556475]">
+                                            {c.categoryName} · /courses/{c.slug}
+                                        </span>
+                                        {c.status === 'rejected' && c.rejectionNote && (
+                                            <span className="mt-1 line-clamp-2 block text-[11px] text-rose-600">
+                                                Catatan: {c.rejectionNote}
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <Chip>{STATUS_LABELS[c.status] ?? c.status}</Chip>
+                                    </td>
+                                    <td className="px-4 py-3 font-mono text-xs">
+                                        {c.isFree ? 'GRATIS' : formatRupiah(c.price)}
+                                    </td>
+                                    <td className="px-4 py-3 font-mono text-xs">{c.studentsCount}</td>
+                                    <td className="px-4 py-3">
+                                        <div className="flex justify-end gap-2 whitespace-nowrap">
+                                            <Link href={`/mentor/courses/${c.id}`}>
+                                                <Button size="sm" variant="outline" className="text-xs">
+                                                    Susun
+                                                </Button>
+                                            </Link>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="text-xs"
+                                                onClick={() => router.post(`/mentor/courses/${c.id}/duplicate`)}
+                                            >
+                                                Duplikat
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="text-xs text-rose-600"
+                                                onClick={() => {
+                                                    if (window.confirm(`Hapus kursus "${c.title}"?`)) {
+                                                        router.delete(`/mentor/courses/${c.id}`);
+                                                    }
+                                                }}
+                                            >
+                                                Hapus
+                                            </Button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))
+                        )}
+                    </tbody>
+                </table>
+            </div>
+
+            <form
+                onSubmit={submit}
+                className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-8 shadow-sm"
+            >
+                <h2 className="text-2xl font-extrabold tracking-tight">Susun kursus baru</h2>
+                <p className="mt-1 mb-5 font-mono text-[11px] tracking-widest text-[#556475] uppercase">
+                    Status awal: draf — setelah ditinjau diterbitkan
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Judul" error={form.errors.title}>
+                        <Input value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
+                    </Field>
+                    <Field label="Kategori" error={form.errors.category_id}>
+                        <Select
+                            value={form.data.category_id}
+                            onChange={(e) => form.setData('category_id', Number(e.target.value))}
+                        >
+                            {categories.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.name}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field label="Harga (0 gratis)" error={form.errors.price}>
+                        <Input
+                            type="number"
+                            min={0}
+                            value={form.data.price}
+                            onChange={(e) => form.setData('price', Number(e.target.value))}
+                        />
+                    </Field>
+                    <Field label="Tingkat kesulitan" error={form.errors.difficulty}>
+                        <Select
+                            value={form.data.difficulty}
+                            onChange={(e) => form.setData('difficulty', e.target.value)}
+                        >
+                            {DIFFICULTY_OPTIONS.map((d) => (
+                                <option key={d.value} value={d.value}>
+                                    {d.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field label="Bahasa" error={form.errors.language}>
+                        <Select value={form.data.language} onChange={(e) => form.setData('language', e.target.value)}>
+                            {LANGUAGE_OPTIONS.map((l) => (
+                                <option key={l.value} value={l.value}>
+                                    {l.label}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field label="Ringkasan (10–300 karakter)" error={form.errors.summary}>
+                        <Input value={form.data.summary} onChange={(e) => form.setData('summary', e.target.value)} />
+                    </Field>
+                    <Field
+                        label={`Deskripsi (min 100 karakter — ${form.data.description.trim().length}/100)`}
+                        error={form.errors.description}
+                        full
+                    >
+                        <Textarea
+                            rows={5}
+                            value={form.data.description}
+                            onChange={(e) => form.setData('description', e.target.value)}
+                            placeholder="Jelaskan materi, manfaat, dan target peserta kursus (minimal 100 karakter)."
+                        />
+                    </Field>
+                    <Field label="Yang dipelajari (1 poin per baris — maks 120 karakter/baris)">
+                        <Textarea
+                            rows={4}
+                            value={learningsText}
+                            onChange={(e) => setLearningsText(e.target.value)}
+                            placeholder={
+                                'Contoh:\nMemahami protokol keselamatan pasien\nMampu menerapkan komunikasi SBAR'
+                            }
+                        />
+                    </Field>
+                    <Field label="Prasyarat (1 poin per baris — maks 160 karakter/baris)">
+                        <Textarea
+                            rows={4}
+                            value={reqsText}
+                            onChange={(e) => setReqsText(e.target.value)}
+                            placeholder="Contoh: Tidak ada prasyarat khusus"
+                        />
+                    </Field>
+                    <Field label="Kunci thumbnail (opsional)">
+                        <Input
+                            value={form.data.thumbnail_key}
+                            onChange={(e) => form.setData('thumbnail_key', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Kunci video promo (opsional)">
+                        <Input
+                            value={form.data.promo_video_key}
+                            onChange={(e) => form.setData('promo_video_key', e.target.value)}
+                        />
+                    </Field>
+                </div>
+                <Button type="submit" disabled={form.processing} className="mt-5">
+                    {form.processing ? 'Menyimpan…' : 'Buat Draf'}
+                </Button>
+            </form>
+        </main>
+    );
+}
+
+function Chip({ children }: { children: ReactNode }) {
+    return (
+        <span className="inline-flex items-center rounded-full bg-[#eef2ff] px-2.5 py-1 text-[11px] leading-none font-semibold text-[#2f57ef]">
+            {children}
+        </span>
+    );
+}
+
+function Field({
+    label,
+    error,
+    full,
+    children,
+}: {
+    label: string;
+    error?: string;
+    full?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <div className={cn(full && 'sm:col-span-2')}>
+            <Label>{label}</Label>
+            {children}
+            {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+        </div>
+    );
+}

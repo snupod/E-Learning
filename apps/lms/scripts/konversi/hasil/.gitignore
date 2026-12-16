@@ -1,0 +1,3 @@
+# Output konversi berisi hash sandi & data sensitif — jangan pernah ter-commit.
+*
+!.gitignore

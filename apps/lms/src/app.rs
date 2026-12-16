@@ -1,0 +1,72 @@
+use laravel::container::singleton;
+use laravel::cookie::EncryptCookies;
+use laravel::foundation::ApplicationBuilder;
+use laravel::session::StartSession;
+use laravel::{Application, inertia, model};
+
+use crate::adaptor::pemenuh_order_ai::PemenuhAiModul;
+use crate::adaptor::pengirim_notifikasi::PengirimSosial;
+use crate::adaptor::penyedia_ulasan::UlasanSosial;
+use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::kernel::kontrak::pemenuh_order_ai::PemenuhOrderAi;
+use crate::kernel::kontrak::pengirim_notifikasi::PengirimNotifikasi;
+use crate::kernel::kontrak::penyedia_ulasan::PenyediaUlasan;
+use crate::modules::identitas::models::User;
+use crate::routes;
+
+/// Kontrak notifikasi lintas modul (`dyn PengirimNotifikasi`) dipasok adaptor
+/// ke modul sosial; pemakai (belajar) hanya mengenal kontrak kernelnya.
+#[singleton(as = dyn PengirimNotifikasi)]
+async fn daftar_pengirim_notifikasi() -> laravel::Result<PengirimSosial> {
+    Ok(PengirimSosial)
+}
+
+/// Kontrak pemenuhan order AI (`dyn PemenuhOrderAi`) dipasok adaptor ke
+/// modul ai; pemakai (pembayaran) hanya mengenal kontrak kernelnya.
+#[singleton(as = dyn PemenuhOrderAi)]
+async fn daftar_pemenuh_order_ai() -> laravel::Result<PemenuhAiModul> {
+    Ok(PemenuhAiModul)
+}
+
+/// Kontrak ulasan kursus (`dyn PenyediaUlasan`) dipasok adaptor ke modul
+/// sosial; pemakai (halaman detail katalog) hanya mengenal kontrak kernelnya.
+#[singleton(as = dyn PenyediaUlasan)]
+async fn daftar_penyedia_ulasan() -> laravel::Result<UlasanSosial> {
+    Ok(UlasanSosial)
+}
+
+laravel::db::migrations!(fn migrations = "database/migrations");
+
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(migrations())
+        .with_schema(laravel::db::schema!("database/schema"))
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_routing(|routing, _| {
+            routing
+                .web(routes::web::routes)
+                .api(routes::api::routes)
+                .channels(routes::channels::routes)
+                .health("/up");
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.append(inertia::middleware(HandleInertiaRequests))
+                    .append(example_middleware);
+            });
+            // API monolit ini terautentikasi sesi (SPA), bukan token stateless:
+            // grup api bawaan tidak memulai sesi sehingga guard sesi modul
+            // menolak. Tambahkan pasangan web-tanpa-CSRF (EncryptCookies lalu
+            // StartSession, urutan sama seperti grup web) ke grup api agar
+            // cookie sesi login identitas terbaca di semua rute /api.
+            middleware.api(|api| {
+                api.append(EncryptCookies::default()).append(StartSession);
+            });
+        })
+}
+
+pub fn create() -> Application {
+    configure().create()
+}
