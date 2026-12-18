@@ -21,15 +21,15 @@ pub struct SaringanCari {
     pub category_id: Option<u64>,
     #[serde(alias = "freeOnly")]
     pub free_only: Option<String>,
-    #[validate(one_of("beginner", "intermediate", "advanced"))]
+    #[validate(one_of(["beginner", "intermediate", "advanced"]))]
     pub difficulty: Option<String>,
-    #[validate(one_of("id", "en"))]
+    #[validate(one_of(["id", "en"]))]
     pub language: Option<String>,
     #[validate(min_value(1))]
     pub page: Option<u64>,
     #[validate(min_value(1), max_value(50))]
     pub limit: Option<u64>,
-    #[validate(one_of("newest", "popular"))]
+    #[validate(one_of(["newest", "popular"]))]
     pub sort: Option<String>,
 }
 

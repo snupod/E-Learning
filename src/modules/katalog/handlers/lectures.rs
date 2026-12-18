@@ -40,7 +40,7 @@ pub struct SimpanLecture {
     #[validate(required, min_length(2), max_length(160))]
     pub title: String,
     #[serde(rename = "type", default)]
-    #[validate(one_of("video", "article", "quiz", "file", "discussion"))]
+    #[validate(one_of(["video", "article", "quiz", "file", "discussion"]))]
     pub lecture_type: Option<String>,
     pub sub_section_id: Option<u64>,
     #[validate(max_length(60000))]

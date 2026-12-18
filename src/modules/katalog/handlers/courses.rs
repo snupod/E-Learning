@@ -479,7 +479,7 @@ pub(crate) async fn detail_mentor(course: &Course) -> laravel::Result<DetailMent
 
 #[laravel::query]
 pub struct SaringanMentor {
-    #[validate(one_of("draft", "pending_review", "published", "rejected", "archived"))]
+    #[validate(one_of(["draft", "pending_review", "published", "rejected", "archived"]))]
     pub status: Option<String>,
     pub limit: Option<u64>,
 }
@@ -525,10 +525,10 @@ pub struct SimpanKursus {
     #[validate(min_value(0), max_value(10000000))]
     pub price: Option<i64>,
     #[serde(default)]
-    #[validate(one_of("beginner", "intermediate", "advanced"))]
+    #[validate(one_of(["beginner", "intermediate", "advanced"]))]
     pub difficulty: Option<String>,
     #[serde(default)]
-    #[validate(one_of("id", "en"))]
+    #[validate(one_of(["id", "en"]))]
     pub language: Option<String>,
     #[serde(default)]
     pub learnings: Vec<String>,
@@ -589,9 +589,9 @@ pub struct UbahKursus {
     pub description: Sometimes<String>,
     #[validate(min_value(0), max_value(10000000))]
     pub price: Sometimes<i64>,
-    #[validate(one_of("beginner", "intermediate", "advanced"))]
+    #[validate(one_of(["beginner", "intermediate", "advanced"]))]
     pub difficulty: Sometimes<String>,
-    #[validate(one_of("id", "en"))]
+    #[validate(one_of(["id", "en"]))]
     pub language: Sometimes<String>,
     pub learnings: Sometimes<Vec<String>>,
     pub requirements: Sometimes<Vec<String>>,
@@ -745,7 +745,7 @@ pub struct PesanMasuk {
 
 #[laravel::query]
 pub struct SaringanAdmin {
-    #[validate(one_of("draft", "pending_review", "published", "rejected", "archived"))]
+    #[validate(one_of(["draft", "pending_review", "published", "rejected", "archived"]))]
     pub status: Option<String>,
     pub q: Option<String>,
     pub mentor_id: Option<u64>,

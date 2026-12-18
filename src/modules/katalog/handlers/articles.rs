@@ -99,7 +99,7 @@ pub struct SimpanArtikel {
     #[validate(max_length(500))]
     pub cover_url: Option<String>,
     #[serde(default)]
-    #[validate(one_of("draft", "published"))]
+    #[validate(one_of(["draft", "published"]))]
     pub status: Option<String>,
 }
 
@@ -135,7 +135,7 @@ pub struct UbahArtikel {
     pub content: Sometimes<String>,
     #[validate(max_length(500))]
     pub cover_url: Sometimes<String>,
-    #[validate(one_of("draft", "published"))]
+    #[validate(one_of(["draft", "published"]))]
     pub status: Sometimes<String>,
 }
 

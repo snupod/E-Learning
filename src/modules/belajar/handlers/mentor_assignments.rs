@@ -193,7 +193,7 @@ pub struct TugasMasuk {
     #[validate(required, min_length(10), max_length(10000))]
     pub instructions: String,
     #[serde(rename = "type", default)]
-    #[validate(one_of("essay", "mcq"))]
+    #[validate(one_of(["essay", "mcq"]))]
     pub assignment_type: Option<String>,
     #[serde(default)]
     pub sub_section_id: Option<u64>,
@@ -226,7 +226,7 @@ pub struct TugasTambalMasuk {
     #[validate(min_length(10), max_length(10000))]
     pub instructions: Sometimes<String>,
     #[serde(rename = "type")]
-    #[validate(one_of("essay", "mcq"))]
+    #[validate(one_of(["essay", "mcq"]))]
     pub assignment_type: Sometimes<String>,
     pub sub_section_id: Sometimes<Option<u64>>,
     pub section_id: Sometimes<Option<u64>>,

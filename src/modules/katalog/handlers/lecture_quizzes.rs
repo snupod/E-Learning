@@ -46,7 +46,7 @@ pub struct SoalMasuk {
     #[validate(required, min_length(3), max_length(500))]
     pub prompt: String,
     #[serde(rename = "type", default)]
-    #[validate(one_of("mcq", "essay"))]
+    #[validate(one_of(["mcq", "essay"]))]
     pub question_type: Option<String>,
     pub options: Option<Vec<String>>,
     pub answer_index: Option<i64>,

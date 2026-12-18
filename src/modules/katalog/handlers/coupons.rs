@@ -57,7 +57,7 @@ pub struct SimpanKupon {
     pub mentor_id: Option<u64>,
     #[serde(default)]
     pub course_ids: Vec<u64>,
-    #[validate(required, one_of("percent", "fixed"))]
+    #[validate(required, one_of(["percent", "fixed"]))]
     pub discount_type: String,
     #[validate(required, min_value(1))]
     pub discount_value: i64,

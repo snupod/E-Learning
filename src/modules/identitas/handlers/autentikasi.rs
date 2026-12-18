@@ -131,7 +131,7 @@ pub struct Google {
     #[validate(required, max_length(10000))]
     pub credential: String,
     #[serde(default = "mode_bawaan")]
-    #[validate(one_of("login", "register"))]
+    #[validate(one_of(["login", "register"]))]
     pub mode: String,
 }
 

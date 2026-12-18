@@ -1,5 +1,6 @@
-//! Feature test halaman web pembayaran + ai: GET /ai/billing terautentikasi
-//! render props Inertia, GET /ai workspace, GET /payment/finish smoke.
+//! Feature test halaman web pembayaran: GET /payment/finish smoke.
+//! Halaman web AI sudah dihapus (UI AI adalah app terpisah via API Bearer),
+//! jadi test halaman `/ai` dan `/ai/billing` ikut dihapus.
 //! Memakai registrasi aplikasi nyata (`src/routes/web.rs`).
 
 use app::modules::identitas::models::User;
@@ -17,37 +18,6 @@ async fn login(app: &Application, user: &User) -> laravel::testing::TestResponse
         .await;
     login.assert_ok().assert_authenticated_as(user);
     login
-}
-
-#[laravel::test]
-async fn ai_billing_terautentikasi_render_props_dan_tamu_dialihkan(app: Application) -> laravel::Result<()> {
-    // Tanpa login: Authenticate mengalihkan ke halaman masuk.
-    app.get("/ai/billing").await.assert_redirect();
-    app.get("/ai").await.assert_redirect();
-
-    let user = app.scope(buat_user).await?;
-    let login = login(&app, &user).await;
-
-    app.get("/ai/billing")
-        .with_cookies_from(&login)
-        .await
-        .assert_inertia()
-        .component("Ai/Tagihan")
-        .has("usage")
-        .has("products")
-        .has("orders")
-        .has("auth.user");
-
-    app.get("/ai")
-        .with_cookies_from(&login)
-        .await
-        .assert_inertia()
-        .component("Ai/Workspace")
-        .has("sessions")
-        .has("session")
-        .has("usage");
-
-    Ok(())
 }
 
 #[laravel::test]
