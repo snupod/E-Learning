@@ -6,9 +6,8 @@
 //! frekuensi (Throttle) mengikuti batas lama per endpoint sebisa mungkin.
 
 use laravel::auth::Authenticate;
-use laravel::http::middleware::{Throttle, Timeout};
+use laravel::http::middleware::Throttle;
 use laravel::routing::Router;
-use laravel::time::ToSpan;
 
 use crate::http::middleware::{PeranMinimum, require_role};
 
@@ -50,11 +49,7 @@ pub fn routes(route: &mut Router) {
         route
             .post("/login", autentikasi::masuk)
             .middleware(Throttle::per_minute(5).bucket("identitas-masuk"));
-        // Logout bisa memulihkan data demo (DEMO_MODE): beri waktu lebih dari
-        // batas bawaan 30 detik, terutama saat database jauh.
-        route
-            .post("/logout", autentikasi::keluar)
-            .middleware(Timeout::after(2.minutes()));
+        route.post("/logout", autentikasi::keluar);
         route
             .post("/sso/exchange", autentikasi::tukar_sso)
             .middleware(Throttle::per_minute(10).bucket("identitas-sso-tukar"));

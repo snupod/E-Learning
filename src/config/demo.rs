@@ -1,9 +1,14 @@
+//! Mode demo: instalasi yang boleh diutak-atik bebas, lalu datanya dikembalikan ke awal.
+
 use laravel::config::Section;
 
-/// Konfigurasi mode demo publik: saat aktif, data dipulihkan ke baseline
-/// setiap pengunjung logout (`DEMO_MODE`).
+/// Pengaturan instalasi demo.
 #[derive(Debug, Clone, Section)]
 pub struct Demo {
+    /// Dibaca dari `DEMO_MODE`. Bila mati, tidak ada pemulihan otomatis saat logout.
     #[env("DEMO_MODE", default = false)]
     pub aktif: bool,
+    /// Dibaca dari `DEMO_DATABASE`: satu-satunya database yang boleh direset. Kosong menutup reset.
+    #[env("DEMO_DATABASE")]
+    pub database: Option<String>,
 }

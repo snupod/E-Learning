@@ -1,19 +1,42 @@
+//! Command `demo:persiapan`, `demo:akun`, dan `demo:reset`: membungkus aksi [`crate::demo`].
+
 use laravel::console::{Console, command};
 
-use crate::demo;
+/// Simpan keadaan database demo sekarang sebagai baseline yang dipulihkan saat logout.
+#[command("demo:persiapan")]
+async fn persiapan(
+    /// Buat ulang baseline meskipun sudah ada.
+    #[arg(long)]
+    force: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let jumlah = crate::demo::siapkan(force).await?;
 
-/// Ambil baseline data demo dari isi database saat ini (ganti snapshot lama).
-#[command("demo:snapshot")]
-async fn snapshot(console: &mut Console) -> laravel::Result<()> {
-    demo::ambil_snapshot().await?;
-    console.success("Baseline demo tersimpan.");
+    console.success(format!("Baseline demo tersimpan untuk {jumlah} tabel."));
+
     Ok(())
 }
 
-/// Pulihkan data ke baseline demo sekarang juga (biasanya otomatis saat logout).
+/// Siapkan akun admin demo supaya aplikasi yang dipulihkan bisa langsung dipakai masuk.
+#[command("demo:akun")]
+async fn akun(console: &mut Console) -> laravel::Result<()> {
+    crate::demo::akun::siapkan().await?;
+
+    console.success(format!(
+        "Akun demo siap: {} dengan sandi {}.",
+        crate::demo::akun::EMAIL,
+        crate::demo::akun::SANDI
+    ));
+
+    Ok(())
+}
+
+/// Pulihkan database demo ke baseline: data kembali seperti keadaan awal.
 #[command("demo:reset")]
 async fn reset(console: &mut Console) -> laravel::Result<()> {
-    demo::pulihkan().await?;
-    console.success("Data demo dipulihkan ke baseline.");
+    crate::demo::pulihkan().await?;
+
+    console.success("Data demo dikembalikan ke keadaan awal.");
+
     Ok(())
 }

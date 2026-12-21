@@ -52,9 +52,15 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            // nginx lokal adalah satu-satunya proxy langsung: tanpa ini aplikasi
+            // melihat 127.0.0.1 sebagai IP klien dan mengira permintaan selalu http.
+            middleware.trust_proxies(["127.0.0.1"]);
+
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(example_middleware)
+                    // Demo: sesudah POST /logout, data dikembalikan ke baseline.
+                    .append(crate::http::middleware::setelah_keluar);
             });
             // API monolit ini terautentikasi sesi (SPA), bukan token stateless:
             // grup api bawaan tidak memulai sesi sehingga guard sesi modul

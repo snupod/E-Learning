@@ -1,9 +1,11 @@
+mod demo;
 mod handle_inertia_requests;
 mod peran;
 
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
+pub use demo::setelah_keluar;
 pub use handle_inertia_requests::HandleInertiaRequests;
 pub use peran::{PeranMinimum, require_role};
 

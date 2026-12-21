@@ -1,9 +1,10 @@
-name: Deploy
+name: Deploy Demo
 
 # Deploy demo ke server hanya setelah CI (seluruh test) hijau di `main`.
-# Pola server sama dengan aplikasi medical: rilis per commit di
-# `releases/<sha>`, symlink `current` ditukar atomik, `.env` & `storage`
-# dibagi lewat `shared/`.
+# Pola sama dengan aplikasi medical: rilis per commit di `releases/<sha>`,
+# symlink `current` ditukar atomik, `.env` & `storage` dibagi lewat `shared/`,
+# lalu data demo disiapkan ulang (reset baseline lama, migrasi, seed, akun,
+# baseline baru) sebelum layanan di-restart.
 on:
     workflow_run:
         workflows: [CI]
@@ -13,75 +14,119 @@ on:
 
 permissions:
     contents: read
+    actions: read
 
 concurrency:
     group: deploy-demo
     cancel-in-progress: false
 
+# Alamat server demo. Boleh dipindah ke repository variables bila berganti.
 env:
-    SERVER: root@109.123.235.168
-    SERVER_PORT: '20143'
-    APP_DIR: /opt/lms
-    RILIS_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    DEPLOY_HOST: 109.123.235.168
+    DEPLOY_PORT: '20143'
+    DEPLOY_USER: root
+    DEPLOY_PATH: /opt/lms
 
 jobs:
-    deploy:
-        name: Build & deploy demo
+    build:
+        name: Build
         if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
               with:
-                  ref: ${{ env.RILIS_SHA }}
+                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
             - uses: dtolnay/rust-toolchain@stable
 
             - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Build binary
+              run: cargo build --release --locked
 
             - uses: actions/setup-node@v7
               with:
                   node-version: 24
                   cache: npm
 
-            - name: Build frontend
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Build assets
+              run: npm run build
+
+            # Migrasi dan seeder sudah tertanam di binary; yang perlu dikirim
+            # hanya binary, aset publik, dan view.
+            - name: Paket rilis
               run: |
-                  npm ci
-                  npm run build
+                  mkdir -p rilis/resources
+                  cp target/release/lms rilis/
+                  cp -r public rilis/
+                  cp -r resources/views rilis/resources/views
+                  tar -czf lms.tar.gz -C rilis .
 
-            - name: Build binary Linux
-              run: cargo build --release --bin lms
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: lms-rilis
+                  path: lms.tar.gz
+                  retention-days: 7
 
-            - name: Siapkan kunci SSH
-              env:
-                  DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+    deploy:
+        name: Deploy ke server demo
+        needs: build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: lms-rilis
+
+            - name: Cek kunci deploy
+              id: cek
+              run: |
+                  if [ -n "${{ secrets.DEPLOY_SSH_KEY }}" ]; then
+                      echo "ada=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "ada=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::Secret DEPLOY_SSH_KEY belum diisi; deploy dilewati."
+                  fi
+
+            - name: Pasang kunci SSH
+              if: steps.cek.outputs.ada == 'true'
               run: |
                   mkdir -p ~/.ssh
-                  printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+                  printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy
                   chmod 600 ~/.ssh/deploy
-                  ssh-keyscan -p "$SERVER_PORT" -H "${SERVER#*@}" >> ~/.ssh/known_hosts
+                  ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
-            - name: Unggah rilis
+            - name: Kirim dan aktifkan rilis
+              if: steps.cek.outputs.ada == 'true'
+              env:
+                  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+                  SSH_KEY: ~/.ssh/deploy
               run: |
-                  RILIS="$APP_DIR/releases/$RILIS_SHA"
-                  ssh -i ~/.ssh/deploy -p "$SERVER_PORT" "$SERVER" "rm -rf '$RILIS' && mkdir -p '$RILIS'"
-                  rsync -az -e "ssh -i ~/.ssh/deploy -p $SERVER_PORT" \
-                    --exclude .git --exclude target --exclude node_modules \
-                    --exclude '.env*' --exclude storage \
-                    ./ "$SERVER:$RILIS/"
-                  rsync -az -e "ssh -i ~/.ssh/deploy -p $SERVER_PORT" \
-                    target/release/lms "$SERVER:$RILIS/lms"
-
-            - name: Aktifkan rilis & restart layanan
-              run: |
-                  RILIS="$APP_DIR/releases/$RILIS_SHA"
-                  ssh -i ~/.ssh/deploy -p "$SERVER_PORT" "$SERVER" "
-                    set -e
-                    cd '$RILIS'
-                    ln -sfn '$APP_DIR/shared/.env' .env
-                    ln -sfn '$APP_DIR/shared/storage' storage
-                    chown -R lms:lms '$RILIS'
-                    ln -sfn '$RILIS' '$APP_DIR/current'
-                    cd '$APP_DIR/current' && ./lms migrate
-                    systemctl restart lms lms-queue
-                    ls -1dt '$APP_DIR/releases'/* | tail -n +4 | xargs -r rm -rf
-                  "
+                  scp -P "$DEPLOY_PORT" -i "$SSH_KEY" lms.tar.gz "$DEPLOY_USER@$DEPLOY_HOST:/tmp/lms-$SHA.tar.gz"
+                  ssh -p "$DEPLOY_PORT" -i "$SSH_KEY" "$DEPLOY_USER@$DEPLOY_HOST" "SHA=$SHA DEPLOY_PATH=$DEPLOY_PATH bash -s" <<'SKRIP'
+                  set -euo pipefail
+                  rilis="$DEPLOY_PATH/releases/$SHA"
+                  mkdir -p "$rilis"
+                  tar -xzf "/tmp/lms-$SHA.tar.gz" -C "$rilis"
+                  ln -sfn "$rilis" "$DEPLOY_PATH/current"
+                  ln -sfn "$DEPLOY_PATH/shared/.env" "$rilis/.env"
+                  ln -sfn "$DEPLOY_PATH/shared/storage" "$rilis/storage"
+                  chown -R lms:lms "$rilis"
+                  cd "$DEPLOY_PATH/current"
+                  if runuser -u lms -- ./lms demo:reset; then
+                      echo "Baseline lama dipulihkan."
+                  else
+                      echo "Belum ada baseline; lanjut dari keadaan sekarang."
+                  fi
+                  runuser -u lms -- ./lms migrate --force
+                  runuser -u lms -- ./lms db:seed --force
+                  runuser -u lms -- ./lms demo:akun
+                  runuser -u lms -- ./lms demo:persiapan --force
+                  systemctl restart lms.service lms-queue.service
+                  systemctl is-active --quiet lms.service
+                  rm -f "/tmp/lms-$SHA.tar.gz"
+                  SKRIP

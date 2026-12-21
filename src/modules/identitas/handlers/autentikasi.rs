@@ -45,11 +45,9 @@ pub async fn masuk(auth: Auth<User>, Valid(form): Valid<Masuk>) -> laravel::Resu
     Ok(Json(json!({ "user": actions::aman(&user) })))
 }
 
-/// POST keluar: cabut sesi framework saat ini, lalu pulihkan data demo bila
-/// `DEMO_MODE` aktif (catatan: `src/demo.rs`).
+/// POST keluar: cabut sesi framework saat ini.
 pub async fn keluar(auth: Auth<User>) -> laravel::Result<Json<Value>> {
     auth.logout().await?;
-    crate::demo::pulihkan_setelah_logout().await;
     Ok(Json(json!({ "success": true })))
 }
 
