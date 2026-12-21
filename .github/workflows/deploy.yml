@@ -53,10 +53,10 @@ jobs:
 
             - name: Siapkan kunci SSH
               env:
-                  SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+                  DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
               run: |
                   mkdir -p ~/.ssh
-                  printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy
+                  printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
                   chmod 600 ~/.ssh/deploy
                   ssh-keyscan -p "$SERVER_PORT" -H "${SERVER#*@}" >> ~/.ssh/known_hosts
 

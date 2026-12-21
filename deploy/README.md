@@ -21,7 +21,7 @@ Di Settings → Secrets and variables → Actions, tambahkan:
 
 | Nama              | Isi                                                        |
 | ----------------- | ---------------------------------------------------------- |
-| `SSH_PRIVATE_KEY` | isi kunci privat deploy (mis. `~/.ssh/lms_deploy` di mesin dev) |
+| `DEPLOY_SSH_KEY`  | isi kunci privat deploy (mis. `~/.ssh/lms_deploy` di mesin dev) |
 
 Kunci publik pasangannya sudah terdaftar di `authorized_keys` server.
 
