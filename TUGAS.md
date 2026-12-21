@@ -21,6 +21,7 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Modul pencarian | pencarian | Berjalan | ES + fallback SQL; integrasi batch 3 |
 | Web → Inertia port | semua | Selesai | integrasi final web.rs 8 modul + dompurify + kontrak ulasan; CATATAN/2026-12-16-web-integrasi.md |
 | Beranda `/` (Public/Home) | katalog | Selesai | ganti redirect `/` jadi beranda aplikasi + hapus scaffold Welcome; CATATAN/2026-12-16-home.md |
+| Demo mode (reset data saat logout) | semua | Berjalan | CATATAN/2026-12-21-demo.md |
 | Konversi data Mongo → MariaDB | semua | Belum | dry-run dulu |
 | Switch total (retire Node) | — | Belum | matikan lms-api/lms-web Node |
 

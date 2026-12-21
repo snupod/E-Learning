@@ -1,0 +1,87 @@
+name: Deploy
+
+# Deploy demo ke server hanya setelah CI (seluruh test) hijau di `main`.
+# Pola server sama dengan aplikasi medical: rilis per commit di
+# `releases/<sha>`, symlink `current` ditukar atomik, `.env` & `storage`
+# dibagi lewat `shared/`.
+on:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: deploy-demo
+    cancel-in-progress: false
+
+env:
+    SERVER: root@109.123.235.168
+    SERVER_PORT: '20143'
+    APP_DIR: /opt/lms
+    RILIS_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+    deploy:
+        name: Build & deploy demo
+        if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  ref: ${{ env.RILIS_SHA }}
+
+            - uses: dtolnay/rust-toolchain@stable
+
+            - uses: Swatinem/rust-cache@v2
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Build frontend
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Build binary Linux
+              run: cargo build --release --bin lms
+
+            - name: Siapkan kunci SSH
+              env:
+                  SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+              run: |
+                  mkdir -p ~/.ssh
+                  printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy
+                  chmod 600 ~/.ssh/deploy
+                  ssh-keyscan -p "$SERVER_PORT" -H "${SERVER#*@}" >> ~/.ssh/known_hosts
+
+            - name: Unggah rilis
+              run: |
+                  RILIS="$APP_DIR/releases/$RILIS_SHA"
+                  ssh -i ~/.ssh/deploy -p "$SERVER_PORT" "$SERVER" "rm -rf '$RILIS' && mkdir -p '$RILIS'"
+                  rsync -az -e "ssh -i ~/.ssh/deploy -p $SERVER_PORT" \
+                    --exclude .git --exclude target --exclude node_modules \
+                    --exclude '.env*' --exclude storage \
+                    ./ "$SERVER:$RILIS/"
+                  rsync -az -e "ssh -i ~/.ssh/deploy -p $SERVER_PORT" \
+                    target/release/lms "$SERVER:$RILIS/lms"
+
+            - name: Aktifkan rilis & restart layanan
+              run: |
+                  RILIS="$APP_DIR/releases/$RILIS_SHA"
+                  ssh -i ~/.ssh/deploy -p "$SERVER_PORT" "$SERVER" "
+                    set -e
+                    cd '$RILIS'
+                    ln -sfn '$APP_DIR/shared/.env' .env
+                    ln -sfn '$APP_DIR/shared/storage' storage
+                    chown -R lms:lms '$RILIS'
+                    ln -sfn '$RILIS' '$APP_DIR/current'
+                    cd '$APP_DIR/current' && ./lms migrate
+                    systemctl restart lms lms-queue
+                    ls -1dt '$APP_DIR/releases'/* | tail -n +4 | xargs -r rm -rf
+                  "

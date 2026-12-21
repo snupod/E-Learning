@@ -1,0 +1,20 @@
+[Unit]
+Description=LMS demo (queue worker)
+After=network-online.target lms.service
+Wants=lms.service
+
+[Service]
+Type=simple
+User=lms
+Group=lms
+WorkingDirectory=/opt/lms/current
+ExecStart=/opt/lms/current/lms queue:work
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

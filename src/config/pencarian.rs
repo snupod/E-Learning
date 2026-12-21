@@ -6,6 +6,12 @@ pub struct Pencarian {
     /// Node Elasticsearch; kosong jatuh ke bawaan domain di modul.
     #[env("ES_NODE")]
     pub node: Option<String>,
+    /// Basic auth Elasticsearch (`ES_USERNAME`/`ES_PASSWORD`); kosong berarti
+    /// tanpa autentikasi.
+    #[env("ES_USERNAME")]
+    pub username: Option<String>,
+    #[env("ES_PASSWORD")]
+    pub password: Option<String>,
     /// Nama indeks/alias kursus; kosong jatuh ke bawaan domain di modul.
     #[env("ES_INDEX_COURSES")]
     pub index_courses: Option<String>,

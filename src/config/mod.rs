@@ -1,6 +1,7 @@
 pub mod ai;
 mod cors;
 mod database;
+pub mod demo;
 pub mod identitas;
 pub mod pembayaran;
 pub mod pencarian;

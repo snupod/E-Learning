@@ -10,9 +10,7 @@ import AuthLayout from '../../Layouts/AuthLayout';
  * ke `/ai`; gagal tampilkan pesan tanpa membocorkan isi token.
  */
 function xsrfToken(): string | undefined {
-    const cookie = document.cookie
-        .split('; ')
-        .find((part) => part.startsWith('XSRF-TOKEN='));
+    const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
     return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : undefined;
 }
 

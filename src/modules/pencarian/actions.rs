@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use laravel::cache;
-use laravel::http::client::{self, Response};
+use laravel::http::client::{self, PendingRequest, Response};
 use laravel::stream::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -65,10 +65,12 @@ fn sekarang_ms() -> u64 {
 }
 
 /// Konfigurasi mesin pencari dari section config `Pencarian`
-/// (`ES_NODE`, `ES_INDEX_COURSES`, `ES_SHARDS`, `ES_REPLICAS`,
-/// `ES_REFRESH_INTERVAL`), bawaan mengikuti konfigurasi lama bila kosong.
+/// (`ES_NODE`, `ES_USERNAME`, `ES_PASSWORD`, `ES_INDEX_COURSES`, `ES_SHARDS`,
+/// `ES_REPLICAS`, `ES_REFRESH_INTERVAL`), bawaan mengikuti konfigurasi lama
+/// bila kosong.
 struct KonfigurasiEs {
     node: String,
+    kredensial: Option<(String, String)>,
     indeks: String,
     definisi: DefinisiIndeks,
 }
@@ -84,11 +86,14 @@ fn konfigurasi() -> KonfigurasiEs {
     let node = teks_opsional(pencarian.node.as_deref());
     let indeks = teks_opsional(pencarian.index_courses.as_deref());
     let refresh = teks_opsional(pencarian.refresh_interval.as_deref());
+    let pengguna = teks_opsional(pencarian.username.as_deref());
+    let sandi = teks_opsional(pencarian.password.as_deref());
     KonfigurasiEs {
         node: node.map_or_else(
             || super::domain::NODE_AWAL.to_owned(),
             |node| node.trim_end_matches('/').to_owned(),
         ),
+        kredensial: pengguna.zip(sandi),
         indeks: indeks.unwrap_or_else(|| super::domain::INDEKS_AWAL.to_owned()),
         definisi: definisi_indeks(pencarian.shards, pencarian.replicas, refresh.as_deref()),
     }
@@ -110,6 +115,14 @@ pub fn interval_sinkron_ms() -> u64 {
 
 fn url_es(konfigurasi: &KonfigurasiEs, path: &str) -> String {
     format!("{}/{}", konfigurasi.node, path.trim_start_matches('/'))
+}
+
+/// Permintaan ES dengan basic auth bila `ES_USERNAME`/`ES_PASSWORD` diisi.
+fn minta_es(konfigurasi: &KonfigurasiEs, minta: PendingRequest) -> PendingRequest {
+    match &konfigurasi.kredensial {
+        Some((pengguna, sandi)) => minta.basic_auth(pengguna, sandi),
+        None => minta,
+    }
 }
 
 fn pastikan_sukses(respon: &Response, konteks: &str) -> Hasil<()> {
@@ -524,11 +537,14 @@ fn badan_pencarian_es(kueri: &KueriEs) -> Value {
 async fn cari_es(normal: &PermintaanNormal) -> Hasil<MentahEs> {
     let konfigurasi = konfigurasi();
     let badan = badan_pencarian_es(&bangun_kueri_es(normal));
-    let respon = client::post(url_es(&konfigurasi, &format!("{}/_search", konfigurasi.indeks)))
-        .timeout(WAKTU_ES)
-        .json(badan)
-        .await
-        .map_err(|galat| gagal_es(galat.to_string()))?;
+    let respon = minta_es(
+        &konfigurasi,
+        client::post(url_es(&konfigurasi, &format!("{}/_search", konfigurasi.indeks))),
+    )
+    .timeout(WAKTU_ES)
+    .json(badan)
+    .await
+    .map_err(|galat| gagal_es(galat.to_string()))?;
     pastikan_sukses(&respon, "mencari")?;
     let respons: ResponsEs = respon.json().map_err(|galat| gagal_es(galat.to_string()))?;
     let total = match &respons.hits.total {
@@ -691,12 +707,15 @@ fn badan_indeks_baru(konfigurasi: &KonfigurasiEs) -> Value {
 /// Nama indeks yang kini memegang alias, plus tanda indeks lama bernama
 /// alias yang harus dihapus saat tukar alias (perilaku lama).
 async fn alias_sebelumnya(konfigurasi: &KonfigurasiEs) -> Hasil<(Vec<String>, bool)> {
-    let respon = client::get(url_es(konfigurasi, &format!("{}/_alias", konfigurasi.indeks)))
-        .timeout(WAKTU_ES)
-        .await
-        .map_err(|galat| gagal_es(galat.to_string()))?;
+    let respon = minta_es(
+        konfigurasi,
+        client::get(url_es(konfigurasi, &format!("{}/_alias", konfigurasi.indeks))),
+    )
+    .timeout(WAKTU_ES)
+    .await
+    .map_err(|galat| gagal_es(galat.to_string()))?;
     if respon.status() == 404 {
-        let warisan = client::get(url_es(konfigurasi, &konfigurasi.indeks))
+        let warisan = minta_es(konfigurasi, client::get(url_es(konfigurasi, &konfigurasi.indeks)))
             .timeout(WAKTU_ES)
             .await
             .map(|respon| respon.successful())
@@ -716,12 +735,17 @@ async fn alias_sebelumnya(konfigurasi: &KonfigurasiEs) -> Hasil<(Vec<String>, bo
 /// alias aktif; bila status alias tidak pasti, biarkan dan peringatkan
 /// (perilaku lama). Tidak pernah menyentuh alias aktif.
 async fn bersihkan_target(konfigurasi: &KonfigurasiEs, target: &str) {
-    let respon = client::get(url_es(konfigurasi, &format!("{target}/_alias")))
-        .timeout(WAKTU_ES)
-        .await;
+    let respon = minta_es(
+        konfigurasi,
+        client::get(url_es(konfigurasi, &format!("{target}/_alias"))),
+    )
+    .timeout(WAKTU_ES)
+    .await;
     match respon {
         Ok(respon) if respon.status() == 404 => {
-            let _ = client::delete(url_es(konfigurasi, target)).timeout(WAKTU_ES).await;
+            let _ = minta_es(konfigurasi, client::delete(url_es(konfigurasi, target)))
+                .timeout(WAKTU_ES)
+                .await;
         }
         Ok(respon) if respon.successful() => {
             if let Ok(nilai) = respon.json::<Value>() {
@@ -734,7 +758,9 @@ async fn bersihkan_target(konfigurasi: &KonfigurasiEs, target: &str) {
                     })
                 });
                 if !aktif {
-                    let _ = client::delete(url_es(konfigurasi, target)).timeout(WAKTU_ES).await;
+                    let _ = minta_es(konfigurasi, client::delete(url_es(konfigurasi, target)))
+                        .timeout(WAKTU_ES)
+                        .await;
                 }
             }
         }
@@ -766,7 +792,7 @@ async fn bangun_indeks_baru(konfigurasi: &KonfigurasiEs) -> Hasil<u64> {
     let uuid = laravel::str::uuid().to_string();
     let sufiks = &uuid[..8];
     let target = nama_indeks_versi(&konfigurasi.indeks, sekarang_ms(), sufiks);
-    let respon = client::put(url_es(konfigurasi, &target))
+    let respon = minta_es(konfigurasi, client::put(url_es(konfigurasi, &target)))
         .timeout(WAKTU_ES)
         .json(badan_indeks_baru(konfigurasi))
         .await
@@ -791,11 +817,14 @@ async fn bangun_indeks_baru(konfigurasi: &KonfigurasiEs) -> Hasil<u64> {
                 ndjson.push_str(&json_dokumen(dokumen).to_string());
                 ndjson.push('\n');
             }
-            let respon = client::post(url_es(konfigurasi, &format!("{target}/_bulk")))
-                .timeout(WAKTU_ES)
-                .body(ndjson, "application/x-ndjson")
-                .await
-                .map_err(|galat| gagal_es(galat.to_string()))?;
+            let respon = minta_es(
+                konfigurasi,
+                client::post(url_es(konfigurasi, &format!("{target}/_bulk"))),
+            )
+            .timeout(WAKTU_ES)
+            .body(ndjson, "application/x-ndjson")
+            .await
+            .map_err(|galat| gagal_es(galat.to_string()))?;
             pastikan_sukses(&respon, "bulk index")?;
             let nilai: Value = respon.json().map_err(|galat| gagal_es(galat.to_string()))?;
             if nilai.get("errors").and_then(Value::as_bool) == Some(true) {
@@ -803,10 +832,13 @@ async fn bangun_indeks_baru(konfigurasi: &KonfigurasiEs) -> Hasil<u64> {
             }
             jumlah += dokumen.len() as u64;
         }
-        let respon = client::post(url_es(konfigurasi, &format!("{target}/_refresh")))
-            .timeout(WAKTU_ES)
-            .await
-            .map_err(|galat| gagal_es(galat.to_string()))?;
+        let respon = minta_es(
+            konfigurasi,
+            client::post(url_es(konfigurasi, &format!("{target}/_refresh"))),
+        )
+        .timeout(WAKTU_ES)
+        .await
+        .map_err(|galat| gagal_es(galat.to_string()))?;
         pastikan_sukses(&respon, "refresh indeks baru")?;
 
         let (sebelumnya, warisan) = alias_sebelumnya(konfigurasi).await?;
@@ -820,7 +852,7 @@ async fn bangun_indeks_baru(konfigurasi: &KonfigurasiEs) -> Hasil<u64> {
         tindakan.push(json!({
             "add": { "index": target, "alias": konfigurasi.indeks, "is_write_index": true }
         }));
-        let respon = client::post(url_es(konfigurasi, "_aliases"))
+        let respon = minta_es(konfigurasi, client::post(url_es(konfigurasi, "_aliases")))
             .timeout(WAKTU_ES)
             .json(json!({ "actions": tindakan }))
             .await
@@ -830,7 +862,7 @@ async fn bangun_indeks_baru(konfigurasi: &KonfigurasiEs) -> Hasil<u64> {
 
         let awalan = format!("{}-v-", konfigurasi.indeks);
         for nama in sebelumnya.iter().filter(|nama| nama.starts_with(&awalan)) {
-            if client::delete(url_es(konfigurasi, nama))
+            if minta_es(konfigurasi, client::delete(url_es(konfigurasi, nama)))
                 .timeout(WAKTU_ES)
                 .await
                 .is_err()
@@ -863,10 +895,13 @@ pub async fn sinkronkan_satu_kursus(course_id: u64) -> Hasil<()> {
     };
     match dokumen {
         Some(dokumen) => {
-            let respon = client::put(url_es(
+            let respon = minta_es(
                 &konfigurasi,
-                &format!("{}/_doc/{course_id}", konfigurasi.indeks),
-            ))
+                client::put(url_es(
+                    &konfigurasi,
+                    &format!("{}/_doc/{course_id}", konfigurasi.indeks),
+                )),
+            )
             .query([("refresh", "wait_for"), ("require_alias", "true")])
             .timeout(WAKTU_ES)
             .json(json_dokumen(&dokumen))
@@ -875,10 +910,13 @@ pub async fn sinkronkan_satu_kursus(course_id: u64) -> Hasil<()> {
             pastikan_sukses(&respon, "mengindeks satu kursus")
         }
         None => {
-            let respon = client::delete(url_es(
+            let respon = minta_es(
                 &konfigurasi,
-                &format!("{}/_doc/{course_id}", konfigurasi.indeks),
-            ))
+                client::delete(url_es(
+                    &konfigurasi,
+                    &format!("{}/_doc/{course_id}", konfigurasi.indeks),
+                )),
+            )
             .query([("refresh", "wait_for")])
             .timeout(WAKTU_ES)
             .await
@@ -898,7 +936,7 @@ pub async fn sinkronkan_satu_kursus(course_id: u64) -> Hasil<()> {
 /// Probe kesehatan mesin pencari: benar bila node menjawab sukses.
 pub async fn ping() -> bool {
     let konfigurasi = konfigurasi();
-    client::get(url_es(&konfigurasi, ""))
+    minta_es(&konfigurasi, client::get(url_es(&konfigurasi, "")))
         .timeout(WAKTU_ES)
         .await
         .map(|respon| respon.successful())

@@ -7,7 +7,7 @@
 //! Rute didaftarkan integrator lewat [`routes_halaman`] (belum terdaftar di sini).
 
 use laravel::auth::{Auth, Authenticate};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{Throttle, Timeout};
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::routing::Router;
@@ -277,10 +277,12 @@ pub async fn tampil_sso_callback() -> Page {
     inertia::render("Auth/SsoCallback", props! {})
 }
 
-/// POST /logout (wajib sesi) — keluar lalu ke halaman masuk.
+/// POST /logout (wajib sesi) — keluar lalu ke halaman masuk. Bila
+/// `DEMO_MODE` aktif, data demo dipulihkan dulu ke baseline (sinkron).
 pub async fn keluar_web(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
     auth.logout().await?;
     inertia.clear_history();
+    crate::demo::pulihkan_setelah_logout().await;
     Ok(Redirect::to("/login"))
 }
 
@@ -423,7 +425,11 @@ pub fn routes_halaman(route: &mut Router) {
     route.get("/callback", tampil_sso_callback);
 
     route.middleware(Authenticate).group(|route| {
-        route.post("/logout", keluar_web);
+        // Logout bisa memulihkan data demo (DEMO_MODE): beri waktu lebih dari
+        // batas bawaan 30 detik, terutama saat database jauh.
+        route
+            .post("/logout", keluar_web)
+            .middleware(Timeout::after(2.minutes()));
         route.get("/profil", tampil_profil);
         route.patch("/profil", ubah_profil_web);
         route.post("/profil/ganti-sandi", ganti_sandi_web);
