@@ -26,12 +26,14 @@ pub fn configure() -> ApplicationBuilder {
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
             ("QUEUE_CONNECTION", "sync"),
-            // Adaptor penyimpanan objek dibangun saat halaman meminta presign:
-            // nilai dummy cukup, presign tidak memanggil S3 nyata.
-            ("S3_BUCKET", "lms-test"),
+            // Adaptor penyimpanan objek dibangun saat halaman meminta presign;
+            // nilai sama dengan `.env` dev karena test presign memeriksa bentuk
+            // URL (bucket + endpoint publik). Presign tidak memanggil S3 nyata.
+            ("S3_BUCKET", "lms-media"),
             ("S3_ENDPOINT", "http://127.0.0.1:9000"),
-            ("S3_ACCESS_KEY", "test"),
-            ("S3_SECRET_KEY", "test"),
+            ("S3_PUBLIC_ENDPOINT", "http://127.0.0.1:9000"),
+            ("S3_ACCESS_KEY", "admin"),
+            ("S3_SECRET_KEY", "adminpassword"),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
