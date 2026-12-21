@@ -34,7 +34,8 @@ jobs:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             DATABASE_URL: mysql://root:root@127.0.0.1:3306/lms
-            APP_KEY: test-app-key-ci-only-not-secret
+            # 32 byte: AES-256-CBC menolak kunci lebih pendek (KeyError 500).
+            APP_KEY: 0123456789abcdef0123456789abcdef
         steps:
             - uses: actions/checkout@v7
 
