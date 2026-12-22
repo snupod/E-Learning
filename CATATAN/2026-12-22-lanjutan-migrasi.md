@@ -164,6 +164,11 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   tetap. Verifikasi: `guard_peran` 6/6, clippy bersih, typecheck/lint hijau,
   dan pemeriksaan browser langsung (dashboard, mentor, belajar, detail kursus)
   tanpa error console.
+- **Alur siswa detail kursus (`826cd71`):** daftar kursus gratis, beli kursus
+  berbayar dengan kupon (settled/redirect/mock), form ulasan peserta, pratinjau
+  materi lewat API pratinjau + presign, promo video, dan status peserta yang
+  menggerakkan CTA. Verifikasi pasca-merge: katalog_http 16, katalog_web 5,
+  clippy bersih, npm typecheck/lint hijau.
 - **Verifikasi final `main` terakhir: 43 suite, 484 test lulus, 0 gagal**
   (termasuk suite performa terdaftar dan matriks uji), clippy bersih,
   `npm run types:check`/`npm run check` hijau.

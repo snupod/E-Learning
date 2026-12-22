@@ -31,6 +31,7 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Putaran 3 agen paralel (policy/audit/event, cakupan test HTTP, suite performa) | semua | Selesai | commit `2ba3d27`, `58941e3`, `3685f8d`; catatan sesi |
 | Suite performa seluruh proses terdaftar | semua | Selesai | 53 test performa lulus release; matriks uji 16/16 |
 | Data contoh kursus di seeder katalog | katalog | Selesai | 3 kursus + 6 materi, termasuk slug `kontrak-integrasi`; idempoten |
+| Alur siswa di detail kursus (daftar, beli + kupon, ulasan, pratinjau, promo video) | katalog | Selesai | commit `826cd71`; test katalog_web/katalog_http hijau |
 | Penyimpanan: S3 bila dikonfigurasi, selain itu disk bawaan | media | Selesai | commit `dac419f`; unit test keputusan S3 |
 | Konversi data Mongo → MariaDB | semua | Belum | dry-run dulu |
 | Switch total (retire Node) | — | Belum | matikan lms-api/lms-web Node |
