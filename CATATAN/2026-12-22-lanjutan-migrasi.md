@@ -131,6 +131,10 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     (jumlah thread/belum dijawab) dan Mentor Ulasan (jumlah + rata-rata), dengan
     drilldown seperti UI lama.
   - Tautan pratinjau dari daftar artikel diperbaiki menyusul (`?preview=1`).
+  - `mentor-kelola` (`022d4c2`): tab Tugas dan Kuis di `KursusBuilder` mentor
+    (CRUD tugas esai/MCQ dengan soal, daftar & penilaian pengumpulan, statistik
+    kuis, koreksi esai) memakai endpoint belajar yang sudah ada. Verifikasi:
+    npm typecheck/lint/build hijau, `belajar_web` 6 lulus.
 
 - **Modul AI dihapus (keputusan pemilik, `0e584a1`):** seluruh modul `ai`,
   kontrak kernel `PemenuhOrderAi` + adaptor, integrasi checkout/fulfillment
