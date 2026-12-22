@@ -1,6 +1,9 @@
 import { Link, router } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { DataTable } from '../../components/ui/data-table';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatTanggal } from '../../lib/utils';
 import type { ArticleSummary } from '../Public/Blog';
 import { AdminNav } from './KursusModerasi';
@@ -28,82 +31,94 @@ export default function Artikel({ articles, total }: ArtikelProps) {
                 </Link>
             </div>
 
-            <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
-                <table className="w-full min-w-[760px] text-sm">
-                    <thead>
-                        <tr className="border-b border-[#e6e3f1] text-left font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">
-                            <th className="px-4 py-3">Judul</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3">Diperbarui</th>
-                            <th className="px-4 py-3 text-right">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e6e3f1]">
-                        {articles.length === 0 ? (
-                            <tr>
-                                <td colSpan={4} className="px-4 py-10 text-center text-[#556475]">
-                                    Belum ada artikel. Klik &quot;Tulis Artikel Baru&quot; untuk mulai.
-                                </td>
-                            </tr>
-                        ) : (
-                            articles.map((a) => (
-                                <tr key={a.id}>
-                                    <td className="px-4 py-3">
-                                        <span className="block max-w-xs truncate font-semibold">{a.title}</span>
-                                        <span className="block truncate font-mono text-[10px] text-[#556475]">
-                                            /artikel/{a.slug}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span
-                                            className={
-                                                a.status === 'published'
-                                                    ? 'inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-600'
-                                                    : 'inline-flex rounded-full bg-[#ebeffa] px-2.5 py-1 text-[11px] font-semibold text-[#556475]'
-                                            }
-                                        >
-                                            {a.status === 'published' ? 'Terbit' : 'Draf'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 font-mono text-[11px] text-[#556475]">
-                                        {a.updatedAt ? formatTanggal(a.updatedAt) : '—'}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <div className="flex justify-end gap-2 whitespace-nowrap">
-                                            <Link href={`/admin/artikel/${a.id}`}>
-                                                <Button variant="outline" size="sm" className="text-xs">
-                                                    Edit
-                                                </Button>
-                                            </Link>
-                                            <a
-                                                href={`/artikel/${a.slug}`}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="inline-flex h-9 items-center rounded-lg border border-[#d4dced] px-3 text-xs font-semibold hover:border-[#2f57ef] hover:text-[#2f57ef]"
-                                            >
-                                                {a.status === 'published' ? 'Lihat' : 'Pratinjau'}
-                                            </a>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="text-xs text-rose-600"
-                                                onClick={() => {
-                                                    if (window.confirm(`Hapus artikel "${a.title}"?`)) {
-                                                        router.delete(`/admin/artikel/${a.id}`, {
-                                                            preserveScroll: true,
-                                                        });
-                                                    }
-                                                }}
-                                            >
-                                                Hapus
-                                            </Button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+            <div className="mt-6">
+                <DataTable
+                    columns={[
+                        {
+                            key: 'judul',
+                            header: 'Judul',
+                            sortValue: (a) => a.title,
+                            searchValue: (a) => `${a.title} ${a.slug}`,
+                            render: (a) => (
+                                <>
+                                    <span className="block max-w-xs truncate font-semibold">{a.title}</span>
+                                    <span className="block truncate font-mono text-[10px] text-[#556475]">
+                                        /artikel/{a.slug}
+                                    </span>
+                                </>
+                            ),
+                        },
+                        {
+                            key: 'status',
+                            header: 'Status',
+                            sortValue: (a) => a.status,
+                            render: (a) => (
+                                <Stamp tone={statusTone(a.status)}>
+                                    {a.status === 'published' ? 'Terbit' : 'Draf'}
+                                </Stamp>
+                            ),
+                        },
+                        {
+                            key: 'diperbarui',
+                            header: 'Diperbarui',
+                            sortValue: (a) => a.updatedAt ?? '',
+                            render: (a) => (
+                                <span className="font-mono text-[11px] text-[#556475]">
+                                    {a.updatedAt ? formatTanggal(a.updatedAt) : '—'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'aksi',
+                            header: 'Aksi',
+                            headerClassName: 'text-right',
+                            render: (a) => (
+                                <div className="flex justify-end gap-2 whitespace-nowrap">
+                                    <Link href={`/admin/artikel/${a.id}`}>
+                                        <Button variant="outline" size="sm" className="text-xs">
+                                            Edit
+                                        </Button>
+                                    </Link>
+                                    <a
+                                        href={`/artikel/${a.slug}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex h-9 items-center rounded-lg border border-[#d4dced] px-3 text-xs font-semibold hover:border-[#2f57ef] hover:text-[#2f57ef]"
+                                    >
+                                        {a.status === 'published' ? 'Lihat' : 'Pratinjau'}
+                                    </a>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="text-xs text-rose-600"
+                                        onClick={() => {
+                                            void confirmDialog({
+                                                title: 'Hapus artikel?',
+                                                message: `Hapus artikel "${a.title}"?`,
+                                                confirmText: 'Hapus',
+                                                danger: true,
+                                            }).then((ok) => {
+                                                if (ok)
+                                                    router.delete(`/admin/artikel/${a.id}`, {
+                                                        preserveScroll: true,
+                                                    });
+                                            });
+                                        }}
+                                    >
+                                        Hapus
+                                    </Button>
+                                </div>
+                            ),
+                        },
+                    ]}
+                    rows={articles}
+                    rowKey={(a) => String(a.id)}
+                    minW="min-w-[760px]"
+                    searchable
+                    searchPlaceholder="Cari artikel…"
+                    sortable
+                    emptyMessage='Belum ada artikel. Klik "Tulis Artikel Baru" untuk mulai.'
+                />
             </div>
         </main>
     );

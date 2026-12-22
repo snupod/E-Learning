@@ -2,6 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { cn, formatRupiah, formatTanggal } from '../../lib/utils';
@@ -148,13 +149,14 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    if (
-                                                        window.confirm(
-                                                            `Hapus kupon "${c.code}"? Kupon yang dihapus tidak dapat dikembalikan.`,
-                                                        )
-                                                    ) {
-                                                        router.delete(`/admin/kupon/${c.id}`);
-                                                    }
+                                                    void confirmDialog({
+                                                        title: 'Hapus kupon?',
+                                                        message: `Hapus kupon "${c.code}"? Kupon yang dihapus tidak dapat dikembalikan.`,
+                                                        confirmText: 'Hapus',
+                                                        danger: true,
+                                                    }).then((ok) => {
+                                                        if (ok) router.delete(`/admin/kupon/${c.id}`);
+                                                    });
                                                 }}
                                                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-rose-500 uppercase transition hover:bg-rose-500/10"
                                             >

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Input } from '../../components/ui/input';
+import { Chip } from '../../components/ui/panel';
 import { cn, formatRupiah } from '../../lib/utils';
 
 /**
@@ -311,26 +312,6 @@ function Highlighted({ text, fragment }: { text: string; fragment?: string }) {
     );
 }
 
-function Chip({ tone = 'brand', children }: { tone?: 'brand' | 'violet' | 'ok' | 'gray'; children: ReactNode }) {
-    const tones = {
-        brand: 'bg-[#eef2ff] text-[#2f57ef]',
-        violet: 'bg-violet-50 text-violet-600',
-        ok: 'bg-emerald-50 text-emerald-600',
-        gray: 'bg-[#ebeffa] text-[#556475]',
-    } as const;
-    return (
-        <span
-            className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] leading-none font-semibold',
-                tones[tone],
-            )}
-        >
-            {children}
-        </span>
-    );
-}
-
-/** Daftar nomor halaman dengan elipsis, mis. 1 … 4 5 6 … 20. */
 function pageList(current: number, total: number): Array<number | '…'> {
     if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
     const uniq = new Set<number>([1, 2, current - 1, current, current + 1, total - 1, total]);

@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 
+import { Panel } from '../../components/ui/panel';
 import { cn } from '../../lib/utils';
 import type { PageProps } from '../../types';
 import type { KartuKursus } from './Kursus';
@@ -29,7 +29,10 @@ interface DashboardProps {
 
 export const MENTOR_NAV = [
     { key: 'dashboard', label: 'Dashboard', to: '/mentor' },
-    { key: 'kursus', label: 'Kursus Saya', to: '/mentor/kursus' },
+    { key: 'kursus', label: 'Daftar Kursus', to: '/mentor/kursus' },
+    { key: 'tanya-jawab', label: 'Tanya Jawab', to: '/mentor/tanya-jawab' },
+    { key: 'ulasan', label: 'Ulasan', to: '/mentor/ulasan' },
+    { key: 'peserta', label: 'Peserta', to: '/mentor/peserta' },
     { key: 'kupon', label: 'Kupon', to: '/mentor/kupon' },
 ] as const;
 
@@ -53,10 +56,6 @@ export function MentorNav({ active }: { active: string }) {
             ))}
         </nav>
     );
-}
-
-function ChartCard({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn('rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm', className)}>{children}</div>;
 }
 
 export default function Dashboard({ stats, courses }: DashboardProps) {
@@ -101,7 +100,7 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
             </div>
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                <ChartCard className="px-6 py-6">
+                <Panel className="px-6 py-6">
                     <p className="mb-4 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
                         Grafik A — Peserta per Kursus
                     </p>
@@ -130,9 +129,9 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
                             ))}
                         </div>
                     )}
-                </ChartCard>
+                </Panel>
 
-                <ChartCard className="px-6 py-6">
+                <Panel className="px-6 py-6">
                     <p className="mb-4 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
                         Grafik B — Penilaian per Kursus
                     </p>
@@ -161,7 +160,7 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
                             ))}
                         </div>
                     )}
-                </ChartCard>
+                </Panel>
             </div>
 
             <div className="mt-6">
@@ -178,9 +177,9 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
 
 function StatCard({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
     return (
-        <ChartCard className="px-6 py-6">
+        <Panel className="px-6 py-6">
             <p className="font-mono text-[10px] tracking-widest text-[#556475] uppercase">{label}</p>
             <p className={cn('mt-1 font-mono text-xl font-bold', accent && 'text-amber-500')}>{value}</p>
-        </ChartCard>
+        </Panel>
     );
 }

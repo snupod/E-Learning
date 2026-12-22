@@ -1,5 +1,7 @@
-import { Link } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 
+import { DataTable } from '../../components/ui/data-table';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatTanggal } from '../../lib/utils';
 import { AdminNav } from './KursusModerasi';
 
@@ -37,73 +39,66 @@ export default function Sertifikat({ daftar }: Props) {
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Sertifikat</h1>
             <p className="mt-1 text-sm text-[#556475]">{total} sertifikat terbit.</p>
 
-            <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
-                <table className="w-full min-w-[900px] text-sm">
-                    <thead>
-                        <tr className="border-b border-[#e6e3f1] text-left font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">
-                            <th className="px-4 py-3">Kode</th>
-                            <th className="px-4 py-3">Pemilik</th>
-                            <th className="px-4 py-3">Kursus</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3">Terbit</th>
-                            <th className="px-4 py-3">Platform</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e6e3f1]">
-                        {items.length === 0 ? (
-                            <tr>
-                                <td colSpan={6} className="px-4 py-10 text-center text-[#556475]">
-                                    Belum ada sertifikat.
-                                </td>
-                            </tr>
-                        ) : (
-                            items.map((s) => (
-                                <tr key={s.id}>
-                                    <td className="px-4 py-3 font-mono text-xs font-bold text-[#2f57ef]">{s.code}</td>
-                                    <td className="px-4 py-3">
-                                        <span className="block font-semibold">{s.holder_name ?? `#${s.user_id}`}</span>
-                                        {s.holder_email && (
-                                            <span className="block font-mono text-[10px] text-[#556475]">
-                                                {s.holder_email}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="px-4 py-3">{s.course_title ?? `Kursus #${s.course_id}`}</td>
-                                    <td className="px-4 py-3">
-                                        <span className="inline-flex rounded-full bg-[#ebeffa] px-2.5 py-1 text-[11px] font-semibold text-[#2f57ef]">
-                                            {s.status}
+            <div className="mt-6">
+                <DataTable
+                    columns={[
+                        {
+                            key: 'kode',
+                            header: 'Kode',
+                            render: (s) => <span className="font-mono text-xs font-bold text-[#2f57ef]">{s.code}</span>,
+                        },
+                        {
+                            key: 'pemilik',
+                            header: 'Pemilik',
+                            render: (s) => (
+                                <>
+                                    <span className="block font-semibold">{s.holder_name ?? `#${s.user_id}`}</span>
+                                    {s.holder_email && (
+                                        <span className="block font-mono text-[10px] text-[#556475]">
+                                            {s.holder_email}
                                         </span>
-                                    </td>
-                                    <td className="px-4 py-3 font-mono text-xs">{formatTanggal(s.issued_at)}</td>
-                                    <td className="px-4 py-3 text-xs">{s.platform}</td>
-                                </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+                                    )}
+                                </>
+                            ),
+                        },
+                        {
+                            key: 'kursus',
+                            header: 'Kursus',
+                            render: (s) => s.course_title ?? `Kursus #${s.course_id}`,
+                        },
+                        {
+                            key: 'status',
+                            header: 'Status',
+                            render: (s) => <Stamp tone={statusTone(s.status)}>{s.status}</Stamp>,
+                        },
+                        {
+                            key: 'terbit',
+                            header: 'Terbit',
+                            render: (s) => <span className="font-mono text-xs">{formatTanggal(s.issued_at)}</span>,
+                        },
+                        {
+                            key: 'platform',
+                            header: 'Platform',
+                            render: (s) => <span className="text-xs">{s.platform}</span>,
+                        },
+                    ]}
+                    rows={items}
+                    rowKey={(s) => String(s.id)}
+                    minW="min-w-[900px]"
+                    emptyMessage="Belum ada sertifikat."
+                    serverPagination={{
+                        page,
+                        totalPages: pages,
+                        totalRows: total,
+                        pageSize: limit,
+                        onPageChange: (p) =>
+                            router.get('/admin/sertifikat', p > 1 ? { page: p } : {}, {
+                                preserveScroll: true,
+                                preserveState: true,
+                            }),
+                    }}
+                />
             </div>
-
-            <nav aria-label="Paginasi sertifikat" className="mt-4 flex items-center justify-end gap-2 text-sm">
-                {page > 1 && (
-                    <Link
-                        href={`/admin/sertifikat?page=${page - 1}`}
-                        className="rounded-lg border border-[#d4dced] px-3 py-1.5 font-semibold hover:border-[#2f57ef]"
-                    >
-                        Sebelumnya
-                    </Link>
-                )}
-                <span className="font-mono text-xs text-[#556475]">
-                    {page} / {pages}
-                </span>
-                {page < pages && (
-                    <Link
-                        href={`/admin/sertifikat?page=${page + 1}`}
-                        className="rounded-lg border border-[#d4dced] px-3 py-1.5 font-semibold hover:border-[#2f57ef]"
-                    >
-                        Berikutnya
-                    </Link>
-                )}
-            </nav>
         </main>
     );
 }

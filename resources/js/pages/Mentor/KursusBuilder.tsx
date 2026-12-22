@@ -2,6 +2,8 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { CurrencyInput } from '../../components/ui/currency-input';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
@@ -246,8 +248,14 @@ export default function KursusBuilder({
                         variant="ghost"
                         className="text-xs text-rose-600"
                         onClick={() => {
-                            if (window.confirm(`Hapus kursus "${course.title}"?`))
-                                router.delete(`/mentor/courses/${course.id}`);
+                            void confirmDialog({
+                                title: 'Hapus kursus?',
+                                message: `Hapus kursus "${course.title}"?`,
+                                confirmText: 'Hapus',
+                                danger: true,
+                            }).then((ok) => {
+                                if (ok) router.delete(`/mentor/courses/${course.id}`);
+                            });
                         }}
                     >
                         Hapus
@@ -311,11 +319,9 @@ export default function KursusBuilder({
                         </Select>
                     </Field>
                     <Field label="Harga (0 gratis)" error={detailForm.errors.price}>
-                        <Input
-                            type="number"
-                            min={0}
+                        <CurrencyInput
                             value={detailForm.data.price}
-                            onChange={(e) => detailForm.setData('price', Number(e.target.value))}
+                            onChange={(value) => detailForm.setData('price', value)}
                         />
                     </Field>
                     <Field label="Tingkat" error={detailForm.errors.difficulty}>
@@ -601,9 +607,17 @@ function SectionEditor({ index, section, quizzes }: { index: number; section: Ba
                     variant="ghost"
                     className="text-xs text-rose-600"
                     onClick={() => {
-                        if (window.confirm(`Hapus bab "${section.title}" beserta materinya?`)) {
-                            router.delete(`/mentor/courses/sections/${section.id}`, { preserveScroll: true });
-                        }
+                        void confirmDialog({
+                            title: 'Hapus bab?',
+                            message: `Hapus bab "${section.title}" beserta materinya?`,
+                            confirmText: 'Hapus',
+                            danger: true,
+                        }).then((ok) => {
+                            if (ok)
+                                router.delete(`/mentor/courses/sections/${section.id}`, {
+                                    preserveScroll: true,
+                                });
+                        });
                     }}
                 >
                     Hapus Bab
@@ -801,9 +815,17 @@ function SubSectionEditor({ sub, quizzes }: { sub: SubBabBuilder; quizzes: QuizD
                     variant="ghost"
                     className="text-xs text-rose-600"
                     onClick={() => {
-                        if (window.confirm(`Hapus sub-bab "${sub.title}"? Materi tetap ada di bab.`)) {
-                            router.delete(`/mentor/courses/subsections/${sub.id}`, { preserveScroll: true });
-                        }
+                        void confirmDialog({
+                            title: 'Hapus sub-bab?',
+                            message: `Hapus sub-bab "${sub.title}"? Materi tetap ada di bab.`,
+                            confirmText: 'Hapus',
+                            danger: true,
+                        }).then((ok) => {
+                            if (ok)
+                                router.delete(`/mentor/courses/subsections/${sub.id}`, {
+                                    preserveScroll: true,
+                                });
+                        });
                     }}
                 >
                     Hapus
@@ -868,9 +890,17 @@ function LectureEditor({
                     variant="ghost"
                     className="text-xs text-rose-600"
                     onClick={() => {
-                        if (window.confirm(`Hapus materi "${lecture.title}"?`)) {
-                            router.delete(`/mentor/courses/lectures/${lecture.id}`, { preserveScroll: true });
-                        }
+                        void confirmDialog({
+                            title: 'Hapus materi?',
+                            message: `Hapus materi "${lecture.title}"?`,
+                            confirmText: 'Hapus',
+                            danger: true,
+                        }).then((ok) => {
+                            if (ok)
+                                router.delete(`/mentor/courses/lectures/${lecture.id}`, {
+                                    preserveScroll: true,
+                                });
+                        });
                     }}
                 >
                     Hapus

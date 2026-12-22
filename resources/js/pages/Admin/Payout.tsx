@@ -2,7 +2,9 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah, formatTanggal } from '../../lib/utils';
 import { AdminNav } from './KursusModerasi';
 
@@ -35,8 +37,14 @@ function RejectForm({ payout }: { payout: PayoutDto }) {
     const form = useForm({ note: '' });
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (!window.confirm('Tolak payout ini? Mentor akan menerima alasannya.')) return;
-        form.post(`/admin/payout/${payout.id}/reject`, { preserveScroll: true });
+        void confirmDialog({
+            title: 'Tolak payout ini?',
+            message: 'Mentor akan menerima alasannya.',
+            confirmText: 'Tolak',
+            danger: true,
+        }).then((ok) => {
+            if (ok) form.post(`/admin/payout/${payout.id}/reject`, { preserveScroll: true });
+        });
     };
     return (
         <form onSubmit={submit} className="flex items-center gap-2">
@@ -73,8 +81,12 @@ export default function Payout({ payouts, total, status, page, limit }: Props) {
         buat.post('/admin/payout', { preserveScroll: true });
     };
     const bayar = (id: number) => {
-        if (!window.confirm('Tandai payout ini sudah dibayar?')) return;
-        router.post(`/admin/payout/${id}/pay`, {}, { preserveScroll: true });
+        void confirmDialog({
+            title: 'Tandai payout sudah dibayar?',
+            confirmText: 'Tandai Dibayar',
+        }).then((ok) => {
+            if (ok) router.post(`/admin/payout/${id}/pay`, {}, { preserveScroll: true });
+        });
     };
 
     const hasPrev = page > 1;
@@ -203,9 +215,7 @@ export default function Payout({ payouts, total, status, page, limit }: Props) {
                                                 )}
                                             </td>
                                             <td className="px-5 py-3">
-                                                <span className="rounded-full bg-[#eef2ff] px-2.5 py-1 text-xs font-bold text-[#2f57ef]">
-                                                    {p.status}
-                                                </span>
+                                                <Stamp tone={statusTone(p.status)}>{p.status}</Stamp>
                                                 {p.processed_at && (
                                                     <span className="block text-xs text-[#556475]">
                                                         {formatTanggal(p.processed_at)}

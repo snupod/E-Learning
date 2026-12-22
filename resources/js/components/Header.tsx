@@ -1,6 +1,6 @@
-import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, Menu, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { ChevronDown, Menu, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { cn } from '../lib/utils';
 import type { PageProps } from '../types';
@@ -8,22 +8,39 @@ import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
 
 /**
- * Port disederhanakan dari apps/web/src/components/Header.tsx untuk kontrak
- * gelombang fondasi: nav publik Katalog/Artikel/Kontak; "Belajar Saya" bila
- * terautentik; menu mentor/admin bersyarat role di dropdown akun. Dropdown
- * Produk, AI/SSO, notifikasi, tema, dan prefetch katalog lama tidak diport.
+ * Port Header.tsx lama: nav publik "Produk" (Kursus, Bootcamp) + "Artikel",
+ * menu akun, notifikasi, dan menu mobile. Tema gelap, tautan AI/SSO, dan
+ * prefetch katalog lama tidak diport (tidak ada kontraknya di aplikasi ini).
  */
-const PUBLIC_LINKS = [
-    { label: 'Katalog', to: '/courses' },
-    { label: 'Artikel', to: '/artikel' },
-    { label: 'Kontak', to: '/hubungi-kami' },
+const PRODUK_LINKS = [
+    { label: 'Kursus', to: '/courses' },
+    { label: 'Bootcamp', to: '/bootcamp' },
 ];
 
 export function Header() {
     const { props, url } = usePage<PageProps>();
     const user = props.auth.user;
+    const [produkOpen, setProdukOpen] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [cari, setCari] = useState('');
     const headerRef = useRef<HTMLElement>(null);
+    const produkRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!produkOpen) return;
+        const onDown = (e: MouseEvent) => {
+            if (!produkRef.current?.contains(e.target as Node)) setProdukOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setProdukOpen(false);
+        };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [produkOpen]);
 
     useEffect(() => {
         if (!mobileOpen) return;
@@ -74,24 +91,69 @@ export function Header() {
                 </Link>
 
                 <nav aria-label="Navigasi utama" className="ml-4 hidden items-center gap-1 lg:flex">
-                    {PUBLIC_LINKS.map((link) => (
-                        <NavLink key={link.to} to={link.to} active={isActive(url, link.to)}>
-                            {link.label}
-                        </NavLink>
-                    ))}
-                    {user && (
-                        <NavLink to="/belajar" active={isActive(url, '/belajar')}>
-                            <BookOpen className="h-4 w-4" /> Belajar Saya
-                        </NavLink>
-                    )}
-                    {panelLink && (
-                        <NavLink to={panelLink.to} active={isActive(url, panelLink.to)}>
-                            {panelLink.label}
-                        </NavLink>
-                    )}
+                    <div className="relative" ref={produkRef}>
+                        <button
+                            type="button"
+                            onClick={() => setProdukOpen((v) => !v)}
+                            className={cn(
+                                'inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-[14px] font-semibold text-[#556475] transition hover:bg-[#ebeffa] hover:text-[#2f57ef]',
+                                produkOpen && 'bg-[#ebeffa] text-[#2f57ef]',
+                            )}
+                            aria-haspopup="menu"
+                            aria-expanded={produkOpen}
+                        >
+                            Produk
+                            <ChevronDown className={cn('h-4 w-4 transition', produkOpen && 'rotate-180')} />
+                        </button>
+                        {produkOpen && (
+                            <div
+                                role="menu"
+                                className="absolute top-full left-0 z-50 mt-1 min-w-[220px] rounded-xl border border-[#e6e3f1] bg-white p-1.5 shadow-lg"
+                            >
+                                {PRODUK_LINKS.map((link) => (
+                                    <Link
+                                        key={link.to}
+                                        href={link.to}
+                                        role="menuitem"
+                                        onClick={() => setProdukOpen(false)}
+                                        className="block rounded-lg px-3 py-2 text-[14px] font-semibold text-[#556475] transition hover:bg-[#ebeffa] hover:text-[#2f57ef]"
+                                    >
+                                        {link.label}
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    <NavLink to="/artikel" active={isActive(url, '/artikel')}>
+                        Artikel
+                    </NavLink>
                 </nav>
 
                 <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2.5">
+                    <form
+                        role="search"
+                        onSubmit={(e: FormEvent) => {
+                            e.preventDefault();
+                            const q = cari.trim();
+                            router.get('/courses', q ? { q } : {});
+                            setMobileOpen(false);
+                        }}
+                        className="relative hidden w-56 xl:block"
+                    >
+                        <Search
+                            aria-hidden
+                            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#556475]"
+                        />
+                        <input
+                            type="search"
+                            value={cari}
+                            maxLength={120}
+                            onChange={(e) => setCari(e.target.value)}
+                            placeholder="Cari kursus…"
+                            aria-label="Cari kursus"
+                            className="h-9 w-full rounded-lg border border-[#d4dced] bg-white pr-3 pl-9 text-sm outline-none transition placeholder:text-[#556475] hover:border-[#2f57ef] focus:border-[#2f57ef] focus:ring-2 focus:ring-[#2f57ef]/40"
+                        />
+                    </form>
                     {user && <NotificationCenter />}
                     {user ? (
                         <UserMenuDropdown
@@ -155,16 +217,15 @@ export function Header() {
                 className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-[#e6e3f1] p-4 lg:hidden"
             >
                 <div className="grid gap-1 [&>a]:flex [&>a]:min-h-11 [&>a]:items-center [&>a]:gap-2 [&>a]:rounded-lg [&>a]:px-3 [&>a]:text-sm [&>a]:font-semibold [&>a:hover]:bg-[#ebeffa]">
-                    {PUBLIC_LINKS.map((link) => (
-                        <Link key={link.to} href={link.to} onClick={() => setMobileOpen(false)}>
-                            {link.label}
-                        </Link>
-                    ))}
-                    {user && (
-                        <Link href="/belajar" onClick={() => setMobileOpen(false)}>
-                            <BookOpen className="h-4 w-4" /> Belajar Saya
-                        </Link>
-                    )}
+                    <Link href="/courses" onClick={() => setMobileOpen(false)}>
+                        Katalog Kursus
+                    </Link>
+                    <Link href="/bootcamp" onClick={() => setMobileOpen(false)}>
+                        Bootcamp
+                    </Link>
+                    <Link href="/artikel" onClick={() => setMobileOpen(false)}>
+                        Artikel
+                    </Link>
                     {panelLink && (
                         <Link href={panelLink.to} onClick={() => setMobileOpen(false)}>
                             {panelLink.label}

@@ -12,7 +12,7 @@ import { AdminNav } from './KursusModerasi';
 const BAGIAN = [
     {
         to: '/admin/kursus',
-        judul: 'Moderasi Kursus',
+        judul: 'Review Kursus',
         isi: 'Setujui, tolak, atau tandai unggulan kursus yang menunggu review.',
     },
     {
@@ -57,7 +57,7 @@ const BAGIAN = [
     },
     {
         to: '/admin/audit-logs',
-        judul: 'Audit',
+        judul: 'Audit Log',
         isi: 'Log aktivitas admin dan sistem dengan filter.',
     },
 ] as const;

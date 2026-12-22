@@ -3,6 +3,7 @@ import { Bell, CheckCheck, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cn } from '../lib/utils';
+import { toast } from '../lib/toast';
 import type { PageProps } from '../types';
 
 /**
@@ -143,6 +144,7 @@ export function NotificationCenter() {
             if (event.type === 'notification') {
                 setUnread((c) => c + 1);
                 setItems((prev) => [event.item, ...prev.filter((n) => n.id !== event.item.id)]);
+                toast.info(event.item.body ? `${event.item.title}: ${event.item.body}` : event.item.title);
             } else if (event.type === 'read' || event.type === 'read_all' || event.type === 'deleted') {
                 void muatDaftar();
             }

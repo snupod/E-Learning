@@ -3,7 +3,9 @@ import { Star } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Select } from '../../components/ui/select';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
 import { cn, formatRupiah } from '../../lib/utils';
 import type { PageProps } from '../../types';
@@ -16,16 +18,16 @@ import type { KartuKursus } from '../Mentor/Kursus';
 
 export const ADMIN_NAV = [
     { key: 'dashboard', label: 'Dashboard', to: '/admin' },
-    { key: 'kursus', label: 'Moderasi Kursus', to: '/admin/kursus' },
-    { key: 'kategori', label: 'Kategori', to: '/admin/kategori' },
-    { key: 'kupon', label: 'Kupon', to: '/admin/kupon' },
-    { key: 'artikel', label: 'Artikel', to: '/admin/artikel' },
-    { key: 'halaman', label: 'Halaman', to: '/admin/halaman' },
+    { key: 'kursus', label: 'Review Kursus', to: '/admin/kursus' },
     { key: 'pengguna', label: 'Pengguna', to: '/admin/pengguna' },
     { key: 'pembayaran', label: 'Pembayaran', to: '/admin/pembayaran' },
     { key: 'payout', label: 'Payout', to: '/admin/payout' },
+    { key: 'kupon', label: 'Kupon', to: '/admin/kupon' },
+    { key: 'kategori', label: 'Kategori', to: '/admin/kategori' },
+    { key: 'halaman', label: 'Halaman', to: '/admin/halaman' },
+    { key: 'artikel', label: 'Artikel', to: '/admin/artikel' },
     { key: 'sertifikat', label: 'Sertifikat', to: '/admin/sertifikat' },
-    { key: 'audit', label: 'Audit', to: '/admin/audit-logs' },
+    { key: 'audit', label: 'Audit Log', to: '/admin/audit-logs' },
 ] as const;
 
 export function AdminNav({ active }: { active: string }) {
@@ -218,9 +220,7 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
                                         <span className="line-clamp-2 block text-xs text-[#556475]">{c.summary}</span>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <span className="inline-flex rounded-full bg-[#eef2ff] px-2.5 py-1 text-[11px] font-semibold text-[#2f57ef]">
-                                            {STATUS_LABELS[c.status] ?? c.status}
-                                        </span>
+                                        <Stamp tone={statusTone(c.status)}>{STATUS_LABELS[c.status] ?? c.status}</Stamp>
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs">{c.studentsCount}</td>
                                     <td className="px-4 py-3 font-mono text-xs font-semibold whitespace-nowrap">
@@ -261,17 +261,18 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
                                                         size="sm"
                                                         className="text-xs"
                                                         onClick={() => {
-                                                            if (
-                                                                window.confirm(
-                                                                    `Setujui kursus "${c.title}"? Kursus yang disetujui langsung terbit.`,
-                                                                )
-                                                            ) {
-                                                                router.post(
-                                                                    `/admin/kursus/${c.id}/approve`,
-                                                                    {},
-                                                                    { preserveScroll: true },
-                                                                );
-                                                            }
+                                                            void confirmDialog({
+                                                                title: 'Setujui kursus?',
+                                                                message: `Setujui kursus "${c.title}"? Kursus yang disetujui langsung terbit.`,
+                                                                confirmText: 'Setujui',
+                                                            }).then((ok) => {
+                                                                if (ok)
+                                                                    router.post(
+                                                                        `/admin/kursus/${c.id}/approve`,
+                                                                        {},
+                                                                        { preserveScroll: true },
+                                                                    );
+                                                            });
                                                         }}
                                                     >
                                                         Setujui

@@ -1,5 +1,7 @@
 import { Link } from '@inertiajs/react';
 
+import { Panel } from '../../components/ui/panel';
+
 /** Port Blog.tsx lama ke props Inertia (`articles` dari handler katalog). */
 
 export interface ArticleSummary {
@@ -37,7 +39,7 @@ export default function Blog({ articles }: BlogProps) {
             </div>
 
             {articles.length === 0 ? (
-                <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-12 text-center shadow-sm">
+                <Panel className="px-6 py-12 text-center">
                     <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-[#eef2ff] text-2xl">
                         📝
                     </div>
@@ -45,12 +47,12 @@ export default function Blog({ articles }: BlogProps) {
                     <p className="mt-1.5 text-sm text-[#556475]">
                         Artikel dan tulisan blog akan segera hadir di sini. Nantikan pembaruan dari tim Arjuna Insight.
                     </p>
-                </div>
+                </Panel>
             ) : (
                 <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                     {articles.map((a) => (
                         <Link key={a.id} href={`/artikel/${a.slug}`} className="group">
-                            <article className="h-full overflow-hidden rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm transition group-hover:-translate-y-1 hover:shadow-md">
+                            <Panel className="h-full overflow-hidden group-hover:-translate-y-1 hover:shadow-md">
                                 {a.coverUrl ? (
                                     <img src={a.coverUrl} alt={a.title} className="aspect-[16/9] w-full object-cover" />
                                 ) : (
@@ -72,7 +74,7 @@ export default function Blog({ articles }: BlogProps) {
                                         Baca selengkapnya →
                                     </span>
                                 </div>
-                            </article>
+                            </Panel>
                         </Link>
                     ))}
                 </div>
