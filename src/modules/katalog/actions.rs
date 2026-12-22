@@ -968,24 +968,39 @@ pub async fn tandai_unggulan(id: u64, featured: bool) -> Hasil<Course> {
     Ok(course)
 }
 
-/// Hitung ulang cache counter kursus. Pemanggil lintas modul (belajar untuk
-/// jumlah siswa, sosial untuk rating) lewat kontrak kernel; fungsi ini
-/// titik integrasinya.
-pub async fn hitung_ulang_counter(id: u64, jumlah_siswa: i64, rating_rata: f64, jumlah_rating: i64) -> Hasil<Course> {
+/// Bagian counter kursus yang ditulis satu pemanggil. Tiap varian hanya
+/// menyentuh kolomnya sendiri, jadi penulis jumlah siswa dan penulis rating
+/// tidak saling menimpa.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PerubahanCounter {
+    JumlahSiswa(i64),
+    Rating { rata: f64, jumlah: i64 },
+}
+
+/// Tulis cache counter kursus. Pemanggil lintas modul (belajar untuk jumlah
+/// siswa, sosial untuk rating) lewat kontrak kernel; fungsi ini titik
+/// integrasinya. Nilai di-clamp seperti sebelumnya.
+pub async fn hitung_ulang_counter(id: u64, perubahan: PerubahanCounter) -> Hasil<Course> {
     let mut course = ambil_kursus(id).await?;
-    let students_count = jumlah_siswa.max(0);
-    let rating_avg = rating_rata.clamp(0.0, 5.0);
-    let rating_count = jumlah_rating.max(0);
-    update!(course {
-        students_count,
-        rating_avg,
-        rating_count
-    })
-    .await
-    .map_err(sistem)?;
-    course.students_count = students_count;
-    course.rating_avg = rating_avg;
-    course.rating_count = rating_count;
+    match perubahan {
+        PerubahanCounter::JumlahSiswa(jumlah) => {
+            let students_count = jumlah.max(0);
+            update!(course { students_count }).await.map_err(sistem)?;
+            course.students_count = students_count;
+        }
+        PerubahanCounter::Rating { rata, jumlah } => {
+            let rating_avg = rata.clamp(0.0, 5.0);
+            let rating_count = jumlah.max(0);
+            update!(course {
+                rating_avg,
+                rating_count
+            })
+            .await
+            .map_err(sistem)?;
+            course.rating_avg = rating_avg;
+            course.rating_count = rating_count;
+        }
+    }
     kabari_kursus_berubah(course.id);
     Ok(course)
 }

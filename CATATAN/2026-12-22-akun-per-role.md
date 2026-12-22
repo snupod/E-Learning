@@ -16,9 +16,13 @@ admin) supaya instalasi demo bisa langsung dicoba dari sudut pandang tiap peran.
 
 ## Hasil
 
-- `src/demo/akun.rs`, `src/console/demo.rs`, `tests/demo/akun.rs` diperbarui.
-- Verifikasi: `cargo test --test demo`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo fmt --check`.
+- `src/demo/akun.rs`, `src/console/demo.rs`, `tests/demo/akun.rs` diperbarui;
+  baris TUGAS demo menyebut catatan ini.
+- Akun dibuat di database lokal lewat `cargo run -- demo:akun`: `siswa@lms.test`,
+  `mentor@lms.test`, `demo@lms.test` (admin) — sandi semua akun `demo-lms`.
+- Verifikasi: `cargo test` seluruh suite hijau (0 gagal), di antaranya
+  `cargo test --test demo` 10/10; `cargo clippy --all-targets -- -D warnings`
+  bersih; rustfmt rapi.
 
 ## Lanjutan
 

@@ -9,6 +9,7 @@
 //! membutuhkannya, beserta implementasinya di adaptor.
 
 pub mod pemenuh_order_ai;
+pub mod pencatat_statistik_kursus;
 pub mod pendaftar_media;
 pub mod pengirim_notifikasi;
 pub mod penyedia_transaksi;

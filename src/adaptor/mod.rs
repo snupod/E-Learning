@@ -2,6 +2,7 @@
 //! boleh memakai framework dan harus tetap tipis, karena hanya menerjemahkan kontrak kernel.
 pub mod galat;
 pub mod pemenuh_order_ai;
+pub mod pencatat_statistik_kursus;
 pub mod pendaftar_media;
 pub mod pengirim_notifikasi;
 pub mod penyedia_transaksi;
