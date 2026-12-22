@@ -118,6 +118,19 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   - Belum: pratinjau artikel draf, filter status dashboard admin, agregat
     pendapatan penuh, halaman Harga AI (modul AI sudah dihapus), beberapa
     detail Mentor Tanya Jawab/Ulasan dan Learn yang butuh props backend.
+- **Paritas UI grup "butuh backend" (23 Des 2026, tiga agen paralel):**
+  - `learn-paritas` (`baebae7`): status selesai per materi di sidebar Learn,
+    centang selesai (dengan konfirmasi), filter/urut diskusi; anti-cheat
+    posisi video tidak dilonggarkan (dibuktikan test video belum ditonton
+    ditolak). Flashcard & pemutar video kustom sengaja belum (perombakan besar).
+  - `artikel-admin` (`045af96`): pratinjau artikel draf khusus admin
+    (`?preview=1`), filter status dashboard admin, dan agregat pendapatan
+    akurat lewat kueri agregat DB (bukan memuat 100 baris); header halaman
+    pembayaran admin ikut memakai agregat.
+  - `mentor-sosial` (`6033ae4`): ringkasan per kursus untuk Mentor Tanya Jawab
+    (jumlah thread/belum dijawab) dan Mentor Ulasan (jumlah + rata-rata), dengan
+    drilldown seperti UI lama.
+  - Tautan pratinjau dari daftar artikel diperbaiki menyusul (`?preview=1`).
 
 - **Modul AI dihapus (keputusan pemilik, `0e584a1`):** seluruh modul `ai`,
   kontrak kernel `PemenuhOrderAi` + adaptor, integrasi checkout/fulfillment
