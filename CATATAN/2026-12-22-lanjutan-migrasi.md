@@ -118,7 +118,21 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     Profil), menu per peran di `lib/panel-nav.ts`, collapse tersimpan di
     localStorage, nav horizontal lama dihapus dari halaman. Verifikasi:
     typecheck/lint/build hijau dan 15 test web Rust lulus pasca-merge.
-- Agen yang masih berjalan: tidak ada.
+  - `frontend-lanjutan` (commit `6e608a4`): banner CTA sertifikat di Learn saat
+    100%, tombol tautan/garis bawah di editor artikel (tanpa dependensi baru).
+    Typecheck/lint/build hijau.
+  - `katalog-lanjutan` (commit `aaaa9c0`): kontrak kernel
+    `PemeriksaTugasKursus` + penyedia belajar + adaptor; kelengkapan kursus
+    menghitung tugas esai/MCQ bermuat dan duplikasi kursus menyalin tugas, soal,
+    serta penempatan bab/sub-bab. Verifikasi pasca-merge menyusul (lihat OOM).
+  - `config-event` (commit `73a791a`): `GOOGLE_CLIENT_ID` pindah ke section
+    `Identitas`; `THROTTLE_CONTACT_LIMIT` dan `ES_SYNC_INTERVAL_MS` tetap residu
+    terdokumentasi (dibaca saat registrasi rute/jadwal). Suite penuh worktree:
+    436 lulus, 0 gagal; clippy bersih.
+  - **Insiden lingkungan:** verifikasi pasca-merge katalog sempat gagal karena
+    alokasi memori habis (beberapa build cargo paralel di worktree + main).
+    Bukan kegagalan kode; dijalankan ulang saat build lain selesai.
+- Agen yang masih berjalan: media presign (menunggu suite penuh sebelum commit).
 - **Suite penuh terakhir di `main` setelah semua merge: 43 suite, 0 gagal**
   (clippy bersih, npm typecheck/lint/build hijau).
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
