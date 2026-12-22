@@ -139,6 +139,25 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
 - Agen yang masih berjalan: tidak ada.
 - **Verifikasi final `main` setelah semua merge putaran 2: 43 suite, 445 test
   lulus, 0 gagal; clippy bersih; npm typecheck/lint hijau.**
+- **Putaran 3 (agen paralel):**
+  - `kontrak-audit` (`2ba3d27`): policy katalog dipasang di handler, audit
+    `enrollment.grant` dan aksi admin pengguna, event `KursusDiikuti` dari
+    pembuatan enrollment baru (audit `course.enrolled`).
+  - `suite-performa` (`3685f8d`): 46 test performa baru (seluruh proses
+    terdaftar), proses `katalog_kursus_daftar` didaftarkan di `src/modul.rs`;
+    `cargo test --release --test performa -- --ignored` 53 lulus, 0 gagal;
+    TUGAS.md mencentang kolom Performa 45 baris + baris baru, matriks 16/16.
+  - `cakupan-test` (`58941e3`): 35 test HTTP baru menutup daftar "Belum
+    ter-cover" di tiga catatan feature test (identitas, katalog, belajar,
+    sosial, pembayaran, media, ai, pencarian); suite penuh 480 lulus, 0 gagal.
+    Konflik merge dengan `kontrak-audit` di `tests/belajar_http.rs`
+    diselesaikan dengan menggabungkan kedua sisi (6/6 lulus).
+- **Data contoh lokal:** seeder katalog kini membuat 3 kursus contoh (termasuk
+  `kontrak-integrasi` yang tadi 404) + 6 materi, idempoten, hanya bila ada
+  mentor/admin sebagai pemilik.
+- **Verifikasi final `main` terakhir: 43 suite, 484 test lulus, 0 gagal**
+  (termasuk suite performa terdaftar dan matriks uji), clippy bersih,
+  `npm run types:check`/`npm run check` hijau.
 - **Suite penuh terakhir di `main` setelah semua merge: 43 suite, 0 gagal**
   (clippy bersih, npm typecheck/lint/build hijau).
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
