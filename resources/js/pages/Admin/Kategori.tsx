@@ -2,6 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import type { KategoriOpsi } from '../Mentor/Kursus';
@@ -110,13 +111,14 @@ function KategoriRow({ kategori }: { kategori: KategoriOpsi }) {
                             variant="ghost"
                             className="text-xs text-rose-600"
                             onClick={() => {
-                                if (
-                                    window.confirm(
-                                        `Hapus kategori "${kategori.name}"? Kategori yang dihapus tidak dapat dikembalikan.`,
-                                    )
-                                ) {
-                                    router.delete(`/admin/kategori/${kategori.id}`, { preserveScroll: true });
-                                }
+                                void confirmDialog({
+                                    title: 'Hapus kategori?',
+                                    message: `Hapus kategori "${kategori.name}"? Kategori yang dihapus tidak dapat dikembalikan.`,
+                                    confirmText: 'Hapus',
+                                    danger: true,
+                                }).then((ok) => {
+                                    if (ok) router.delete(`/admin/kategori/${kategori.id}`, { preserveScroll: true });
+                                });
                             }}
                         >
                             Hapus

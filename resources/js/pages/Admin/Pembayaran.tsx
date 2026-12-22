@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah } from '../../lib/utils';
 import { AdminNav } from './KursusModerasi';
 
@@ -166,9 +167,7 @@ export default function Pembayaran({ payments, total, status, q, page, limit }: 
                                                 )}
                                             </td>
                                             <td className="px-5 py-3">
-                                                <span className="rounded-full bg-[#eef2ff] px-2.5 py-1 text-xs font-bold text-[#2f57ef]">
-                                                    {p.status}
-                                                </span>
+                                                <Stamp tone={statusTone(p.status)}>{p.status}</Stamp>
                                             </td>
                                             <td className="px-5 py-3">
                                                 {p.invoice_number ? (

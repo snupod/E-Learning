@@ -1,7 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { Chip, Panel } from '../../components/ui/panel';
 import { cn, formatRupiah } from '../../lib/utils';
 import type { PageProps } from '../../types';
 
@@ -168,27 +169,49 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                         </Panel>
 
                         <Panel className="p-6">
-                            <h2 className="mb-4 text-xl font-extrabold">Ulasan &amp; Rating</h2>
+                            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-xl font-extrabold">Ulasan &amp; Rating</h2>
+                                {ulasan.length > 0 && (
+                                    <span className="flex items-center gap-2 text-sm">
+                                        <Stars value={rataUlasan(ulasan)} size="lg" />
+                                        <b>{rataUlasan(ulasan).toFixed(1)}</b>
+                                        <span className="text-[#556475]">· {ulasan.length} ulasan</span>
+                                    </span>
+                                )}
+                            </div>
                             {ulasan.length === 0 ? (
                                 <p className="text-sm text-[#556475]">Belum ada ulasan untuk kursus ini.</p>
                             ) : (
-                                <div className="space-y-4">
-                                    <p className="text-sm text-[#556475]">{ulasan.length} ulasan</p>
+                                <ul className="space-y-4">
                                     {ulasan.map((u, i) => (
-                                        <article key={i} className="border-t border-dashed border-[#e6e3f1] pt-3">
-                                            <p className="text-sm font-semibold">
-                                                {u.authorName}{' '}
-                                                <span className="font-normal text-[#556475]">★ {u.rating}</span>
-                                            </p>
-                                            {u.review && <p className="mt-1 text-sm text-[#33415c]">{u.review}</p>}
-                                            {u.mentorReply && (
-                                                <p className="mt-2 text-sm text-[#556475]">
-                                                    Balasan mentor: {u.mentorReply}
+                                        <li key={i} className="rounded-lg border border-[#e6e3f1] p-4">
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#eef2ff] font-mono text-xs font-bold text-[#2f57ef]">
+                                                    {u.authorName.slice(0, 1).toUpperCase()}
+                                                </span>
+                                                <p className="min-w-0 flex-1 truncate text-sm font-bold">
+                                                    {u.authorName}
+                                                </p>
+                                                <Stars value={u.rating} />
+                                            </div>
+                                            {u.review && (
+                                                <p className="mt-2 text-sm leading-relaxed text-[#556475]">
+                                                    {u.review}
                                                 </p>
                                             )}
-                                        </article>
+                                            {u.mentorReply && (
+                                                <div className="mt-3 rounded-lg border border-[#e6e3f1] bg-[#ebeffa]/60 px-3 py-2">
+                                                    <p className="font-mono text-[10px] font-bold tracking-wider text-[#2f57ef] uppercase">
+                                                        Balasan Instructor
+                                                    </p>
+                                                    <p className="mt-1 text-sm leading-relaxed text-[#556475]">
+                                                        {u.mentorReply}
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
                             )}
                         </Panel>
                     </div>
@@ -256,34 +279,21 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
     );
 }
 
-function Panel({ children, className }: { children: ReactNode; className?: string }) {
-    return (
-        <div
-            className={cn(
-                'relative min-w-0 rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm transition duration-300',
-                className,
-            )}
-        >
-            {children}
-        </div>
-    );
+function rataUlasan(items: UlasanKursus[]): number {
+    if (items.length === 0) return 0;
+    return items.reduce((a, r) => a + r.rating, 0) / items.length;
 }
 
-function Chip({ tone = 'brand', children }: { tone?: 'brand' | 'violet' | 'ok' | 'gray'; children: ReactNode }) {
-    const tones = {
-        brand: 'bg-[#eef2ff] text-[#2f57ef]',
-        violet: 'bg-violet-50 text-violet-600',
-        ok: 'bg-emerald-50 text-emerald-600',
-        gray: 'bg-[#ebeffa] text-[#556475]',
-    } as const;
+/** Bintang rating ala CourseDetail lama (`★★★★☆`, bintang kosong abu). */
+function Stars({ value, size = 'sm' }: { value: number; size?: 'sm' | 'lg' }) {
+    const filled = Math.round(value);
     return (
         <span
-            className={cn(
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] leading-none font-semibold',
-                tones[tone],
-            )}
+            className={cn('tracking-[0.2em] text-amber-500', size === 'lg' && 'text-xl')}
+            aria-label={`Rating ${value} dari 5`}
         >
-            {children}
+            {'★'.repeat(filled) || '☆'}
+            <span className="text-[#d4dced]">{'★'.repeat(5 - filled)}</span>
         </span>
     );
 }

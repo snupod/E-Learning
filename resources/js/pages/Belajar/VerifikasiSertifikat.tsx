@@ -1,8 +1,11 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
+import { Panel } from '../../components/ui/panel';
+import { Stamp } from '../../components/ui/stamp';
 import { formatTanggal } from '../../lib/utils';
 
 /**
@@ -71,21 +74,19 @@ export default function VerifikasiSertifikat({
             </form>
 
             {galat && (
-                <div className="mt-8 max-w-lg rounded-[12px] border border-red-300 bg-red-50 px-6 py-8">
-                    <p className="text-sm font-semibold text-red-700">{galat}</p>
-                </div>
+                <Alert variant="destructive" className="mt-8 max-w-lg">
+                    <AlertDescription>{galat}</AlertDescription>
+                </Alert>
             )}
 
             {hasil &&
                 (hasil.valid ? (
-                    <div className="mt-8 max-w-lg rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-8 shadow-sm">
+                    <Panel className="mt-8 max-w-lg px-6 py-8">
                         <div className="flex items-center justify-between">
                             <h2 className="text-xl font-extrabold">
                                 Sertifikat <span className="text-[#2f57ef]">SAH</span>
                             </h2>
-                            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-emerald-700 uppercase">
-                                Diverifikasi
-                            </span>
+                            <Stamp tone="terbit">Diverifikasi</Stamp>
                         </div>
                         <dl className="mt-4 space-y-2 font-mono text-xs">
                             <Baris label="PEMEGANG" nilai={hasil.holder_name} />
@@ -94,13 +95,13 @@ export default function VerifikasiSertifikat({
                             <Baris label="MENTOR" nilai={hasil.mentor_name} />
                             <Baris label="TERBIT" nilai={hasil.issued_at ? formatTanggal(hasil.issued_at) : null} />
                         </dl>
-                    </div>
+                    </Panel>
                 ) : (
-                    <div className="mt-8 max-w-lg rounded-[12px] border border-red-300 bg-red-50 px-6 py-8">
-                        <p className="text-sm font-semibold text-red-700">
-                            KODE TIDAK DITEMUKAN · Sertifikat tidak sah
-                        </p>
-                    </div>
+                    <Panel className="mt-8 max-w-lg px-6 py-8">
+                        <Alert variant="destructive">
+                            <AlertDescription>KODE TIDAK DITEMUKAN · Sertifikat tidak sah</AlertDescription>
+                        </Alert>
+                    </Panel>
                 ))}
         </div>
     );

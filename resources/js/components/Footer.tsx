@@ -1,9 +1,9 @@
 import { Link } from '@inertiajs/react';
 
 /**
- * Port disederhanakan dari apps/web/src/components/Footer.tsx: tautan
- * ekosistem eksternal + SSO lama dibuang (di luar kontrak shell gelombang
- * fondasi); hanya rute Inertia internal yang dipertahankan.
+ * Port Footer.tsx lama: hanya rute Inertia internal yang dipertahankan.
+ * Tautan ekosistem eksternal (AI Tools, Web RME, HelpDesk) belum punya URL
+ * di aplikasi ini sehingga tidak ditampilkan.
  */
 const COLUMNS: Array<{
     title: string;
@@ -11,7 +11,10 @@ const COLUMNS: Array<{
 }> = [
     {
         title: 'Produk & Layanan',
-        links: [{ label: 'Katalog Kursus', to: '/courses' }],
+        links: [
+            { label: 'Katalog Kursus', to: '/courses' },
+            { label: 'Bootcamp', to: '/bootcamp' },
+        ],
     },
     {
         title: 'Dukungan',
@@ -25,6 +28,7 @@ const COLUMNS: Array<{
         links: [
             { label: 'Privasi', to: '/privasi' },
             { label: 'Ketentuan', to: '/ketentuan' },
+            { label: 'Tentang Kami', to: '/tentang-kami' },
         ],
     },
 ];

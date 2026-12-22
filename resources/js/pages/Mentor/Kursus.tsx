@@ -2,8 +2,11 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { CurrencyInput } from '../../components/ui/currency-input';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
 import { cn, formatRupiah } from '../../lib/utils';
 import { MentorNav } from './Dashboard';
@@ -165,7 +168,7 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <Chip>{STATUS_LABELS[c.status] ?? c.status}</Chip>
+                                        <Stamp tone={statusTone(c.status)}>{STATUS_LABELS[c.status] ?? c.status}</Stamp>
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs">
                                         {c.isFree ? 'GRATIS' : formatRupiah(c.price)}
@@ -191,9 +194,14 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                                                 variant="ghost"
                                                 className="text-xs text-rose-600"
                                                 onClick={() => {
-                                                    if (window.confirm(`Hapus kursus "${c.title}"?`)) {
-                                                        router.delete(`/mentor/courses/${c.id}`);
-                                                    }
+                                                    void confirmDialog({
+                                                        title: 'Hapus kursus?',
+                                                        message: `Hapus kursus "${c.title}"?`,
+                                                        confirmText: 'Hapus',
+                                                        danger: true,
+                                                    }).then((ok) => {
+                                                        if (ok) router.delete(`/mentor/courses/${c.id}`);
+                                                    });
                                                 }}
                                             >
                                                 Hapus
@@ -232,12 +240,7 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                         </Select>
                     </Field>
                     <Field label="Harga (0 gratis)" error={form.errors.price}>
-                        <Input
-                            type="number"
-                            min={0}
-                            value={form.data.price}
-                            onChange={(e) => form.setData('price', Number(e.target.value))}
-                        />
+                        <CurrencyInput value={form.data.price} onChange={(value) => form.setData('price', value)} />
                     </Field>
                     <Field label="Tingkat kesulitan" error={form.errors.difficulty}>
                         <Select
@@ -311,14 +314,6 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                 </Button>
             </form>
         </main>
-    );
-}
-
-function Chip({ children }: { children: ReactNode }) {
-    return (
-        <span className="inline-flex items-center rounded-full bg-[#eef2ff] px-2.5 py-1 text-[11px] leading-none font-semibold text-[#2f57ef]">
-            {children}
-        </span>
     );
 }
 

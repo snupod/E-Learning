@@ -2,6 +2,8 @@ import { Head, Link, usePoll } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { Panel } from '../../components/ui/panel';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah } from '../../lib/utils';
 
 /**
@@ -86,7 +88,7 @@ export default function PaymentFinish({ orderId, status, payment }: Props) {
         <>
             <Head title="Hasil Pembayaran" />
             <div className="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-14">
-                <div className="overflow-hidden rounded-2xl border border-[#e6e3f1] bg-white shadow-sm">
+                <Panel className="overflow-hidden">
                     <div className="flex flex-col items-center gap-3 border-b border-[#eef0f6] bg-[#f8f9fd] px-6 py-8 text-center">
                         <span
                             className={`flex h-14 w-14 items-center justify-center rounded-full text-2xl font-black ${view.ring}`}
@@ -94,9 +96,7 @@ export default function PaymentFinish({ orderId, status, payment }: Props) {
                             {view.icon}
                         </span>
                         <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">{view.label}</h1>
-                        <span className="rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-[#556475] ring-1 ring-[#e6e3f1]">
-                            {status}
-                        </span>
+                        <Stamp tone={statusTone(status)}>{status}</Stamp>
                     </div>
                     <div className="px-6 py-5">
                         {payment ? (
@@ -156,7 +156,7 @@ export default function PaymentFinish({ orderId, status, payment }: Props) {
                             </Link>
                         </div>
                     </div>
-                </div>
+                </Panel>
             </div>
         </>
     );

@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import DOMPurify from 'dompurify';
 
+import { Panel } from '../../components/ui/panel';
 import type { ArticleSummary } from './Blog';
 
 /**
@@ -66,7 +67,7 @@ export default function BlogPost({ article }: BlogPostProps) {
             >
                 ← Semua artikel
             </Link>
-            <div className="overflow-hidden rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
+            <Panel className="overflow-hidden">
                 {article.coverUrl && (
                     <img src={article.coverUrl} alt={article.title} className="aspect-[21/9] w-full object-cover" />
                 )}
@@ -83,7 +84,7 @@ export default function BlogPost({ article }: BlogPostProps) {
                         dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(article.content || '', KONFIG_SANITASI) }}
                     />
                 </div>
-            </div>
+            </Panel>
         </main>
     );
 }

@@ -3,12 +3,15 @@ import type { ReactNode } from 'react';
 
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { ConfirmHost } from '../components/ui/confirm-dialog';
+import { Toaster } from '../components/ui/toaster';
 import type { PageProps } from '../types';
 
 /**
  * Shell utama semua halaman (layout default Inertia — lihat app.tsx).
  * Port dari pola `Shelled` + Header/Footer lama di apps/web/src/App.tsx.
  * Banner membaca shared props `flash` (success/error) dan legacy `status`.
+ * ConfirmHost/Toaster dipasang sekali di sini seperti root SPA lama.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { props } = usePage<PageProps>();
@@ -19,6 +22,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     return (
         <div className="flex min-h-screen flex-col bg-[#f5f7fa] text-[#192335]">
             <Header />
+            <ConfirmHost />
+            <Toaster />
             {success && (
                 <div
                     role="status"
