@@ -8,7 +8,6 @@
 //! Fondasi ini kosong: trait kontrak pertama ditambahkan submodul sini oleh modul pertama yang
 //! membutuhkannya, beserta implementasinya di adaptor.
 
-pub mod pemenuh_order_ai;
 pub mod pemeriksa_tugas_kursus;
 pub mod pencatat_statistik_kursus;
 pub mod pendaftar_media;

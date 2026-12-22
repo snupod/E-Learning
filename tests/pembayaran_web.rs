@@ -1,6 +1,4 @@
 //! Feature test halaman web pembayaran: GET /payment/finish smoke.
-//! Halaman web AI sudah dihapus (UI AI adalah app terpisah via API Bearer),
-//! jadi test halaman `/ai` dan `/ai/billing` ikut dihapus.
 //! Memakai registrasi aplikasi nyata (`src/routes/web.rs`).
 
 use app::modules::identitas::models::User;

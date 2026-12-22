@@ -81,7 +81,7 @@ fn peringatan_pembayaran_invoice_tanpa_peringatan() {
     // Invoice mock tetap ter-render dengan label simulasi (bukan peringatan).
     let pdf = render_pdf(&DataInvoicePdf {
         nomor: "INV-000000000000000000000000".to_owned(),
-        order_id: "ai-x".to_owned(),
+        order_id: "lms-x".to_owned(),
         nama_pembeli: "A".to_owned(),
         email_pembeli: "a@b.id".to_owned(),
         judul_item: "Top-up".to_owned(),

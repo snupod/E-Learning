@@ -4,7 +4,6 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::session::StartSession;
 use laravel::{Application, inertia, model};
 
-use crate::adaptor::pemenuh_order_ai::PemenuhAiModul;
 use crate::adaptor::pemeriksa_tugas_kursus::TugasBelajar;
 use crate::adaptor::pencatat_statistik_kursus::StatistikKatalog;
 use crate::adaptor::pendaftar_media::PendaftarMediaModul;
@@ -12,7 +11,6 @@ use crate::adaptor::pengirim_notifikasi::PengirimSosial;
 use crate::adaptor::penyedia_transaksi::TransaksiPembayaran;
 use crate::adaptor::penyedia_ulasan::UlasanSosial;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::kernel::kontrak::pemenuh_order_ai::PemenuhOrderAi;
 use crate::kernel::kontrak::pemeriksa_tugas_kursus::PemeriksaTugasKursus;
 use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pendaftar_media::PendaftarMedia;
@@ -34,13 +32,6 @@ async fn daftar_pengirim_notifikasi() -> laravel::Result<PengirimSosial> {
 #[singleton(as = dyn PendaftarMedia)]
 async fn daftar_pendaftar_media() -> laravel::Result<PendaftarMediaModul> {
     Ok(PendaftarMediaModul)
-}
-
-/// Kontrak pemenuhan order AI (`dyn PemenuhOrderAi`) dipasok adaptor ke
-/// modul ai; pemakai (pembayaran) hanya mengenal kontrak kernelnya.
-#[singleton(as = dyn PemenuhOrderAi)]
-async fn daftar_pemenuh_order_ai() -> laravel::Result<PemenuhAiModul> {
-    Ok(PemenuhAiModul)
 }
 
 /// Kontrak ulasan kursus (`dyn PenyediaUlasan`) dipasok adaptor ke modul

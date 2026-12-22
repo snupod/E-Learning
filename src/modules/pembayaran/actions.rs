@@ -16,18 +16,15 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::domain::{
-    DataInvoicePdf, FaktaNotifikasi, JenisProdukAi, LEASE_EMAIL_MENIT, LEASE_PEMENUHAN_MENIT, StatusBayar,
-    StatusPayout, ULANG_EMAIL_DETIK, baris_csv, boleh_diproses, boleh_klaim_email, boleh_klaim_pemenuhan,
-    boleh_transisi, buat_order_id, durasi_hari_ai, format_rupiah, hitung_fee, kandidat_rekonsiliasi, kedaluwarsa_paksa,
-    nominal_cocok, nomor_invoice, periksa_checkout_ai, periksa_checkout_kursus, periksa_format_kupon,
-    periksa_pembuatan_payout, periksa_penolakan_payout, petakan_status, render_pdf, status_valid,
-    verifikasi_tanda_tangan, waktu_epoch,
+    DataInvoicePdf, FaktaNotifikasi, LEASE_EMAIL_MENIT, LEASE_PEMENUHAN_MENIT, StatusBayar, StatusPayout,
+    ULANG_EMAIL_DETIK, baris_csv, boleh_diproses, boleh_klaim_email, boleh_klaim_pemenuhan, boleh_transisi,
+    buat_order_id, format_rupiah, hitung_fee, kandidat_rekonsiliasi, kedaluwarsa_paksa, nominal_cocok, nomor_invoice,
+    periksa_checkout_kursus, periksa_format_kupon, periksa_pembuatan_payout, periksa_penolakan_payout, petakan_status,
+    render_pdf, status_valid, verifikasi_tanda_tangan, waktu_epoch,
 };
-use super::models::{AiOrder, EarningsLedger, Invoice, Payment, Payout};
-use crate::config::ai::Ai as KonfigurasiAi;
+use super::models::{EarningsLedger, Invoice, Payment, Payout};
 use crate::config::pembayaran::Pembayaran;
 use crate::kernel::galat::{Galat, JenisGalat};
-use crate::kernel::kontrak::pemenuh_order_ai::{PemenuhOrderAi, PemenuhanAi};
 use crate::modules::belajar::actions as belajar_actions;
 use crate::modules::belajar::actions::Pelaku as PelakuBelajar;
 use crate::modules::belajar::domain::SumberEnrollment;
@@ -98,7 +95,7 @@ pub struct Pelaku {
 
 // ---------------------------------------------------------------------------
 // Konfigurasi gateway (section config framework: crate::config::pembayaran
-// + ai, ditambah section app framework untuk APP_ENV/APP_URL)
+// + section app framework untuk APP_ENV/APP_URL)
 // ---------------------------------------------------------------------------
 
 struct Konfigurasi {
@@ -109,7 +106,6 @@ struct Konfigurasi {
     fee_persen: f64,
     expiry_jam: i64,
     app_url: String,
-    ai_app_url: String,
 }
 
 /// Teks section opsional yang sudah di-trim; kosong/hilang menjadi None.
@@ -120,14 +116,9 @@ fn teks_opsional(nilai: Option<&str>) -> Option<String> {
 fn konfigurasi() -> Konfigurasi {
     let config = laravel::config();
     let pembayaran: &Pembayaran = config.section();
-    let ai: &KonfigurasiAi = config.section();
     let produksi = config.app.env.is_production();
     let app_url = teks_opsional(pembayaran.app_url.as_deref())
         .unwrap_or_else(|| config.app.url.clone())
-        .trim_end_matches('/')
-        .to_owned();
-    let ai_app_url = teks_opsional(ai.app_url.as_deref())
-        .unwrap_or_else(|| "http://localhost:5174".to_owned())
         .trim_end_matches('/')
         .to_owned();
     Konfigurasi {
@@ -138,7 +129,6 @@ fn konfigurasi() -> Konfigurasi {
         fee_persen: pembayaran.fee_persen.unwrap_or(10.0),
         expiry_jam: pembayaran.expiry_jam.filter(|j| *j > 0).unwrap_or(24),
         app_url,
-        ai_app_url,
     }
 }
 
@@ -677,7 +667,7 @@ async fn selesaikan_pemenuhan_payment(payment: &Payment) -> Hasil<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Webhook + transisi status (kursus dan AI berbagi bentuk)
+// Webhook + transisi status kursus
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -719,12 +709,8 @@ pub struct HasilWebhook {
     pub reason: Option<String>,
 }
 
-/// Webhook gateway publik: verifikasi tanda tangan, dispatch `ai-` ke
-/// jalur order AI, selain itu ke pembayaran kursus.
+/// Webhook gateway publik: verifikasi tanda tangan lalu transisi pembayaran kursus.
 pub async fn tangani_webhook(body: &NotifikasiMasuk) -> Hasil<HasilWebhook> {
-    if body.order_id.starts_with("ai-") {
-        return tangani_webhook_ai(body).await;
-    }
     let cfg = konfigurasi();
     if !verifikasi_tanda_tangan(
         &body.order_id,
@@ -991,388 +977,6 @@ pub async fn rekonsiliasi_pending(limit: u64) -> Hasil<u64> {
         diproses += 1;
     }
     Ok(diproses)
-}
-
-// ---------------------------------------------------------------------------
-// Checkout AI (API publik untuk modul AI)
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Debug)]
-pub struct MulaiCheckoutAi {
-    pub user_id: u64,
-    pub order_id: String,
-    pub product_id: String,
-    pub product_label: String,
-    pub product_kind: String,
-    pub product_amount: i64,
-    pub gross_amount: i64,
-}
-
-#[derive(Clone, Debug)]
-pub struct CheckoutAi {
-    pub order_id: String,
-    pub snap_token: String,
-    pub redirect_url: String,
-    pub gross_amount: i64,
-    pub status: String,
-}
-
-/// Mulai checkout produk AI: simpan order pending, buat Snap bila gateway
-/// terkonfigurasi (mode mock: tanpa token, dev-settle menyusul).
-pub async fn mulai_checkout_ai(masuk: MulaiCheckoutAi) -> Result<CheckoutAi, Galat> {
-    let jenis = periksa_checkout_ai(
-        &masuk.order_id,
-        &masuk.product_kind,
-        masuk.product_amount,
-        masuk.gross_amount,
-    )?;
-    let order_id = masuk.order_id.trim().to_owned();
-    if let Some(_lama) = AiOrder::query()
-        .filter(AiOrder::order_id.eq(order_id.clone()))
-        .first()
-        .await
-        .map_err(sistem)?
-    {
-        return Err(Galat::baru(JenisGalat::Konflik, "Order sudah ada"));
-    }
-    let cfg = konfigurasi();
-    let mut snap_token = String::new();
-    let mut redirect_url = String::new();
-    if gateway_terkonfigurasi(&cfg) && masuk.gross_amount > 0 {
-        let pembeli = User::find(masuk.user_id).await.map_err(sistem)?;
-        let url_selesai = format!("{}/ai/billing", cfg.ai_app_url);
-        let mut nama_item = masuk.product_label.clone();
-        nama_item.truncate(50);
-        let params = json!({
-            "transaction_details": { "order_id": order_id, "gross_amount": masuk.gross_amount },
-            "item_details": [{
-                "id": masuk.product_id,
-                "price": masuk.gross_amount,
-                "quantity": 1,
-                "name": nama_item,
-            }],
-            "customer_details": {
-                "first_name": pembeli.as_ref().map(|u| u.name.clone()).unwrap_or_else(|| "Pengguna".to_owned()),
-                "email": pembeli.as_ref().map(|u| u.email.clone()).unwrap_or_default(),
-            },
-            "callbacks": { "finish": url_selesai, "error": url_selesai, "unfinish": url_selesai },
-        });
-        let (token, redirect) = snap_buat(&cfg, params).await?;
-        snap_token = token;
-        redirect_url = redirect;
-    }
-    create!(AiOrder {
-        user_id: masuk.user_id,
-        product_id: masuk.product_id.clone(),
-        product_label: masuk.product_label.clone(),
-        product_kind: jenis.as_str(),
-        product_amount: masuk.product_amount,
-        order_id: order_id.clone(),
-        gross_amount: masuk.gross_amount,
-        snap_token: snap_token.clone(),
-        redirect_url: redirect_url.clone(),
-    })
-    .await
-    .map_err(sistem)?;
-    Ok(CheckoutAi {
-        order_id,
-        snap_token,
-        redirect_url,
-        gross_amount: masuk.gross_amount,
-        status: StatusBayar::Pending.as_str().to_owned(),
-    })
-}
-
-/// Dev-settle order AI (mode mock): settlement + fulfillment.
-pub async fn selesaikan_order_ai_manual(order_id: &str, user_id: u64) -> Result<(), Galat> {
-    let cfg = konfigurasi();
-    if gateway_terkonfigurasi(&cfg) || cfg.produksi {
-        return Err(tidak_valid("Endpoint pengembangan hanya untuk mode mock"));
-    }
-    let order = AiOrder::query()
-        .filter(AiOrder::order_id.eq(order_id.to_owned()))
-        .first()
-        .await
-        .map_err(sistem)?
-        .ok_or_else(|| tidak_ada("Pesanan tidak ditemukan"))?;
-    if order.user_id != user_id {
-        return Err(tidak_berizin("Pesanan bukan milik Anda"));
-    }
-    if enum_status(&order.status) == StatusBayar::Settlement {
-        return selesaikan_pemenuhan_ai(&order).await;
-    }
-    if enum_status(&order.status) != StatusBayar::Pending {
-        return Ok(());
-    }
-    let mut ubahan = order.clone();
-    let settled_baru = Some(sekarang());
-    update!(ubahan {
-        status: StatusBayar::Settlement.as_str(),
-        settled_at: settled_baru,
-        payment_type: "mock",
-        fulfillment_pending: true,
-    })
-    .await
-    .map_err(sistem)?;
-    ubahan.status = StatusBayar::Settlement.as_str().to_owned();
-    ubahan.settled_at = settled_baru;
-    ubahan.payment_type = "mock".to_owned();
-    ubahan.fulfillment_pending = true;
-    selesaikan_pemenuhan_ai(&ubahan).await
-}
-
-async fn tangani_webhook_ai(body: &NotifikasiMasuk) -> Hasil<HasilWebhook> {
-    let cfg = konfigurasi();
-    if !verifikasi_tanda_tangan(
-        &body.order_id,
-        &body.status_code,
-        &body.gross_amount,
-        &body.signature_key,
-        &cfg.server_key,
-    ) {
-        return Err(tidak_berizin("Signature webhook tidak valid"));
-    }
-    let Some(order) = AiOrder::query()
-        .filter(AiOrder::order_id.eq(body.order_id.clone()))
-        .first()
-        .await
-        .map_err(sistem)?
-    else {
-        return Ok(HasilWebhook {
-            handled: false,
-            reason: Some("order AI tidak dikenal".to_owned()),
-        });
-    };
-    if !nominal_cocok(&body.gross_amount, order.gross_amount) {
-        return Err(tidak_valid("Nominal pembayaran tidak sesuai pesanan"));
-    }
-    let fakta = body.fakta();
-    let Some(mapped) = petakan_status(&fakta) else {
-        return Ok(HasilWebhook {
-            handled: false,
-            reason: Some(format!("status {} diabaikan", fakta.transaction_status)),
-        });
-    };
-    let saat_ini = enum_status(&order.status);
-    if saat_ini == StatusBayar::Settlement && mapped == StatusBayar::Settlement {
-        selesaikan_pemenuhan_ai(&order).await?;
-        return Ok(HasilWebhook {
-            handled: true,
-            reason: None,
-        });
-    }
-    if boleh_transisi(saat_ini, mapped) {
-        let mut ubahan = order.clone();
-        let status_baru = mapped.as_str().to_owned();
-        let tipe_baru = body.payment_type.clone().unwrap_or_else(|| ubahan.payment_type.clone());
-        let payload_baru = Some(Json(body.payload_json()));
-        let settled_baru = if mapped == StatusBayar::Settlement {
-            Some(ubahan.settled_at.unwrap_or_else(sekarang))
-        } else {
-            ubahan.settled_at
-        };
-        let pending_baru = mapped == StatusBayar::Settlement || ubahan.fulfillment_pending;
-        update!(ubahan {
-            status: status_baru.clone(),
-            payment_type: tipe_baru.clone(),
-            webhook_payload: payload_baru.clone(),
-            settled_at: settled_baru,
-            fulfillment_pending: pending_baru,
-        })
-        .await
-        .map_err(sistem)?;
-        ubahan.status = status_baru;
-        ubahan.payment_type = tipe_baru;
-        ubahan.webhook_payload = payload_baru;
-        ubahan.settled_at = settled_baru;
-        ubahan.fulfillment_pending = pending_baru;
-        if mapped == StatusBayar::Settlement {
-            selesaikan_pemenuhan_ai(&ubahan).await?;
-        }
-    }
-    Ok(HasilWebhook {
-        handled: true,
-        reason: None,
-    })
-}
-
-async fn ambil_ai_order(id: u64) -> Hasil<AiOrder> {
-    AiOrder::find(id)
-        .await
-        .map_err(sistem)?
-        .ok_or_else(|| tidak_ada("Pesanan tidak ditemukan"))
-}
-
-/// Selesaikan fulfillment order AI (idempoten via lease), lalu invoice.
-async fn selesaikan_pemenuhan_ai(order: &AiOrder) -> Hasil<()> {
-    if order.fulfillment_pending {
-        let fresh = ambil_ai_order(order.id).await?;
-        if fresh.fulfillment_pending {
-            if !boleh_klaim_pemenuhan(StatusBayar::Settlement, true, fresh.fulfillment_lease_until, sekarang()) {
-                return Err(Galat::baru(
-                    JenisGalat::KunciSibuk,
-                    "Pembayaran sedang diproses; ulangi notifikasi",
-                ));
-            }
-            let lease = lease_baru();
-            let sampai = menit_lagi(LEASE_PEMENUHAN_MENIT);
-            let lease_isi = Some(lease.clone());
-            let sampai_isi = Some(sampai);
-            let mut acuan = fresh.clone();
-            update!(acuan {
-                fulfillment_lease: lease_isi,
-                fulfillment_lease_until: sampai_isi,
-            })
-            .await
-            .map_err(sistem)?;
-            match penuhi_order_ai(&fresh).await {
-                Ok(()) => {
-                    let mut selesai = fresh.clone();
-                    update!(selesai {
-                        fulfillment_pending: false,
-                        fulfillment_lease: None::<String>,
-                        fulfillment_lease_until: None::<Timestamp>,
-                    })
-                    .await
-                    .map_err(sistem)?;
-                }
-                Err(galat) => {
-                    let mut bersih = fresh.clone();
-                    let _ = update!(bersih {
-                        fulfillment_lease: None::<String>,
-                        fulfillment_lease_until: None::<Timestamp>,
-                    })
-                    .await;
-                    return Err(galat);
-                }
-            }
-        }
-    }
-    let pembeli = User::find(order.user_id)
-        .await
-        .map_err(sistem)?
-        .ok_or_else(|| Galat::baru(JenisGalat::Sistem, "Data invoice belum tersedia"))?;
-    let settled_at = order
-        .settled_at
-        .ok_or_else(|| Galat::baru(JenisGalat::Sistem, "Data invoice belum tersedia"))?;
-    terbitkan_invoice(InvoiceMasuk {
-        order_id: order.order_id.clone(),
-        user_id: order.user_id,
-        buyer_name: pembeli.name,
-        buyer_email: pembeli.email,
-        item_title: if order.product_label.is_empty() {
-            order.product_id.clone()
-        } else {
-            order.product_label.clone()
-        },
-        amount: order.gross_amount,
-        discount_amount: 0,
-        payment_type: if order.payment_type.is_empty() {
-            "Midtrans".to_owned()
-        } else {
-            order.payment_type.clone()
-        },
-        paid_at: settled_at,
-        mock: order.payment_type == "mock",
-    })
-    .await?;
-    Ok(())
-}
-
-/// Penuhi order AI lewat kontrak kernel `PemenuhOrderAi` (implementasi
-/// adaptor ke modul AI didaftarkan integrator; lihat CATATAN). Idempotensi
-/// dijaga lease + status fulfillment di sini dan appliedOrderIds di sisi AI.
-/// Bila kontrak belum terdaftar, galat sistem diteruskan — fulfillment
-/// tetap pending dan bisa dicoba ulang setelah adaptor terdaftar.
-async fn penuhi_order_ai(order: &AiOrder) -> Hasil<()> {
-    let jenis = JenisProdukAi::dari_str(&order.product_kind).unwrap_or(JenisProdukAi::Topup);
-    let pemenuh = laravel::resolve::<dyn PemenuhOrderAi>().await.map_err(sistem)?;
-    // Semantik snapshot ai_orders (paritas applySettlement lama): untuk
-    // subscription product_amount = duration_days rencana saat checkout;
-    // untuk topup product_amount = nominal saldo yang dikreditkan (bukan
-    // gross_amount yang bisa berbeda bila price != amount, mis. promo).
-    // Top-up custom: amount == gross == nominal, jadi tetap benar.
-    let jumlah_bruto = match jenis {
-        JenisProdukAi::Topup => order.product_amount,
-        JenisProdukAi::Subscription => order.gross_amount,
-    };
-    pemenuh
-        .penuhi(PemenuhanAi {
-            user_id: order.user_id,
-            order_id: order.order_id.clone(),
-            jenis: jenis.as_str().to_owned(),
-            item_id: order.product_id.clone(),
-            jumlah_bruto,
-            durasi_hari: durasi_hari_ai(jenis, order.product_amount),
-        })
-        .await
-}
-
-/// Ringkasan satu order AI milik pengguna (padanan baris `ordersMine` lama).
-#[derive(Clone, Debug, Serialize)]
-pub struct OrderAiRingkas {
-    pub id: u64,
-    #[serde(rename = "productId")]
-    pub product_id: String,
-    #[serde(rename = "orderId")]
-    pub order_id: String,
-    #[serde(rename = "invoiceNumber", skip_serializing_if = "Option::is_none")]
-    pub invoice_number: Option<String>,
-    #[serde(rename = "grossAmount")]
-    pub gross_amount: i64,
-    pub status: String,
-    #[serde(rename = "paymentType", skip_serializing_if = "Option::is_none")]
-    pub payment_type: Option<String>,
-    #[serde(rename = "settledAt", skip_serializing_if = "Option::is_none")]
-    pub settled_at: Option<Timestamp>,
-    #[serde(rename = "createdAt")]
-    pub created_at: Timestamp,
-}
-
-/// Riwayat order AI milik pengguna (maks 20, terbaru dulu) + nomor invoice
-/// bila sudah terbit. API publik untuk modul ai (`orders_me`).
-pub async fn daftar_order_ai_saya(user_id: u64) -> Hasil<Vec<OrderAiRingkas>> {
-    let rows = AiOrder::query()
-        .filter(AiOrder::user_id.eq(user_id))
-        .order_by(AiOrder::created_at.desc())
-        .order_by(AiOrder::id.desc())
-        .limit(20)
-        .get()
-        .await
-        .map_err(sistem)?;
-    if rows.is_empty() {
-        return Ok(Vec::new());
-    }
-    let order_ids: Vec<String> = rows.iter().map(|r| r.order_id.clone()).collect();
-    let nomor = Invoice::query()
-        .filter(Invoice::order_id.is_in(order_ids))
-        .get()
-        .await
-        .map_err(sistem)?
-        .into_iter()
-        .map(|inv| (inv.order_id, inv.number))
-        .collect::<HashMap<_, _>>();
-    Ok(rows
-        .into_iter()
-        .map(|r| {
-            let nomor = nomor.get(&r.order_id).cloned();
-            OrderAiRingkas {
-                id: r.id,
-                product_id: r.product_id,
-                order_id: r.order_id,
-                invoice_number: nomor,
-                gross_amount: r.gross_amount,
-                status: r.status,
-                payment_type: if r.payment_type.is_empty() {
-                    None
-                } else {
-                    Some(r.payment_type)
-                },
-                settled_at: r.settled_at,
-                created_at: r.created_at,
-            }
-        })
-        .collect())
 }
 
 // ---------------------------------------------------------------------------

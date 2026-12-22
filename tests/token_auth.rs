@@ -1,5 +1,5 @@
-//! Feature test token API bearer: terbit dari kredensial, pakai di grup api
-//! (AI), cabut, kedaluwarsa, dan fallback cookie sesi tetap jalan.
+//! Feature test token API bearer: terbit dari kredensial, pakai di endpoint
+//! ber-guard token, cabut, kedaluwarsa, dan fallback cookie sesi tetap jalan.
 //!
 //! Login sungguhan seperti `smoke_grup`: pengguna dibuat factory bersandi
 //! `password`, token diterbitkan lewat HTTP nyata, bukan `acting_as`.
@@ -83,21 +83,21 @@ async fn sukses_identitas_token_api_salah_kredensial_401_benar_terbit_dan_hash_b
 }
 
 #[laravel::test]
-async fn sukses_identitas_token_api_bearer_akses_api_ai(app: Application) -> laravel::Result<()> {
+async fn sukses_identitas_token_api_bearer_akses_api(app: Application) -> laravel::Result<()> {
     let user = pengguna_uji().await?;
     let token = token_diterbitkan(&app, &user).await;
 
-    // Bearer sah: endpoint terautentikasi AI di grup api terbuka.
-    app.get("/api/ai/sessions")
+    // Bearer sah: endpoint ber-guard token di grup api terbuka.
+    app.get("/api/auth/me")
         .header("authorization", bearer(&token))
         .await
         .assert_ok();
 
     // Tanpa bearer (dan tanpa cookie): 401.
-    app.get("/api/ai/sessions").await.assert_unauthorized();
+    app.get("/api/auth/me").await.assert_unauthorized();
 
     // Bearer palsu: 401, tidak jatuh ke sesi.
-    app.get("/api/ai/sessions")
+    app.get("/api/auth/me")
         .header("authorization", bearer("token-palsu-yang-tidak-terdaftar"))
         .await
         .assert_unauthorized();
@@ -110,14 +110,14 @@ async fn sukses_identitas_token_api_dicabut_lalu_ditolak(app: Application) -> la
     let user = pengguna_uji().await?;
     let token = token_diterbitkan(&app, &user).await;
 
-    app.get("/api/ai/sessions")
+    app.get("/api/auth/me")
         .header("authorization", bearer(&token))
         .await
         .assert_ok();
 
     // Cabut tanpa bearer wajib ditolak: bearer tidak wajib di header = 401.
     app.delete("/api/auth/token").await.assert_unauthorized();
-    app.get("/api/ai/sessions")
+    app.get("/api/auth/me")
         .header("authorization", bearer(&token))
         .await
         .assert_ok();
@@ -129,7 +129,7 @@ async fn sukses_identitas_token_api_dicabut_lalu_ditolak(app: Application) -> la
         .assert_ok()
         .assert_json_path("success", true);
     app.assert_database_count("api_tokens", 0).await;
-    app.get("/api/ai/sessions")
+    app.get("/api/auth/me")
         .header("authorization", bearer(&token))
         .await
         .assert_unauthorized();
@@ -151,7 +151,7 @@ async fn gagal_identitas_token_api_kedaluwarsa_401(app: Application) -> laravel:
         .await?;
     assert_eq!(kena, 1, "satu baris token diperbarui");
 
-    app.get("/api/ai/sessions")
+    app.get("/api/auth/me")
         .header("authorization", bearer(&token))
         .await
         .assert_unauthorized();
@@ -189,7 +189,7 @@ async fn sukses_cookie_sesi_web_tetap_dikenali_di_guard_token(app: Application) 
 
     // Grup api di belakang guard token: tanpa bearer, cookie sesi diterima
     // lewat fallback sesi guard (bukan acting_as).
-    app.get("/api/ai/sessions").with_cookies_from(&login).await.assert_ok();
+    app.get("/api/auth/me").with_cookies_from(&login).await.assert_ok();
     app.get("/api/auth/me")
         .with_cookies_from(&login)
         .await

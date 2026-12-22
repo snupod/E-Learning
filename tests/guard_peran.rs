@@ -57,7 +57,7 @@ async fn siswa_ditolak_403_di_endpoint_admin_dan_mentor(app: Application) -> lar
     // Identitas (grup web tanpa awalan /api): daftar pengguna khusus admin.
     app.get("/users").with_cookies_from(&login).await.assert_forbidden();
 
-    // API admin: katalog, pengaturan, pembayaran, pencarian, harga AI.
+    // API admin: katalog, pengaturan, pembayaran, pencarian.
     app.get("/api/admin/courses")
         .with_cookies_from(&login)
         .await
@@ -67,10 +67,6 @@ async fn siswa_ditolak_403_di_endpoint_admin_dan_mentor(app: Application) -> lar
         .await
         .assert_forbidden();
     app.get("/api/admin/payments")
-        .with_cookies_from(&login)
-        .await
-        .assert_forbidden();
-    app.get("/api/ai/billing/pricing")
         .with_cookies_from(&login)
         .await
         .assert_forbidden();
@@ -128,10 +124,6 @@ async fn mentor_lolos_guard_mentor_tetapi_ditolak_di_admin(app: Application) -> 
         .with_cookies_from(&login)
         .await
         .assert_forbidden();
-    app.get("/api/ai/billing/pricing")
-        .with_cookies_from(&login)
-        .await
-        .assert_forbidden();
     app.post("/api/admin/coupons")
         .with_cookies_from(&login)
         .json(json!({ "code": "MENTOR1", "discount_type": "percent", "discount_value": 10 }))
@@ -163,10 +155,6 @@ async fn admin_lolos_guard_admin_dan_mentor(app: Application) -> laravel::Result
         .assert_ok();
     app.get("/api/admin/pages").with_cookies_from(&login).await.assert_ok();
     app.get("/api/admin/payments")
-        .with_cookies_from(&login)
-        .await
-        .assert_ok();
-    app.get("/api/ai/billing/pricing")
         .with_cookies_from(&login)
         .await
         .assert_ok();

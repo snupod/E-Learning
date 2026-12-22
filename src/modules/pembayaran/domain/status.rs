@@ -6,7 +6,7 @@ use jiff::Timestamp;
 
 use crate::kernel::galat::{Galat, JenisGalat};
 
-/// Status transaksi (`payments.status` / `ai_orders.status`).
+/// Status transaksi (`payments.status`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StatusBayar {
     #[default]
@@ -66,28 +66,6 @@ impl StatusPayout {
 
     pub fn dari_str(teks: &str) -> Option<StatusPayout> {
         StatusPayout::SEMUA.into_iter().find(|s| s.as_str() == teks)
-    }
-}
-
-/// Jenis produk order AI (`ai_orders.product_kind`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JenisProdukAi {
-    Subscription,
-    Topup,
-}
-
-impl JenisProdukAi {
-    pub const SEMUA: [JenisProdukAi; 2] = [JenisProdukAi::Subscription, JenisProdukAi::Topup];
-
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            JenisProdukAi::Subscription => "subscription",
-            JenisProdukAi::Topup => "topup",
-        }
-    }
-
-    pub fn dari_str(teks: &str) -> Option<JenisProdukAi> {
-        JenisProdukAi::SEMUA.into_iter().find(|s| s.as_str() == teks)
     }
 }
 

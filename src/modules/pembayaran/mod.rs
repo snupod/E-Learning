@@ -1,4 +1,4 @@
-//! Modul pembayaran: pembayaran, invoice, payout, dan order AI.
+//! Modul pembayaran: pembayaran kursus, invoice, dan payout.
 //!
 //! Tabel milik modul ini hanya diubah di sini; modul lain mengaksesnya lewat API publik modul ini.
 

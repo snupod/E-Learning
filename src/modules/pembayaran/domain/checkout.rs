@@ -1,9 +1,7 @@
-//! Gerbang checkout: syarat kursus berbayar, format kode kupon, bentuk
-//! order id, dan validasi checkout produk AI.
+//! Gerbang checkout: syarat kursus berbayar, format kode kupon, dan bentuk
+//! order id.
 
 use crate::kernel::galat::{Galat, JenisGalat};
-
-use super::status::JenisProdukAi;
 
 fn tidak_valid(pesan: impl Into<String>) -> Galat {
     Galat::baru(JenisGalat::TidakValid, pesan)
@@ -49,34 +47,4 @@ fn ujung_enam(id: u64) -> String {
 /// Order id kursus (paritas lama): `lms-{course ujung 6}-{user ujung 6}-{epoch ms}`.
 pub fn buat_order_id(course_id: u64, user_id: u64, epoch_ms: i64) -> String {
     format!("lms-{}-{}-{epoch_ms}", ujung_enam(course_id), ujung_enam(user_id))
-}
-
-/// Validasi checkout AI dari pemanggil modul AI: order id wajib berawalan
-/// `ai-` (titik dispatch webhook), jenis produk dikenal, nominal tidak negatif.
-pub fn periksa_checkout_ai(
-    order_id: &str,
-    jenis: &str,
-    product_amount: i64,
-    gross_amount: i64,
-) -> Result<JenisProdukAi, Galat> {
-    let order_id = order_id.trim();
-    if !order_id.starts_with("ai-") || order_id.len() < 4 || order_id.len() > 120 {
-        return Err(tidak_valid("Order ID AI harus berawalan ai-"));
-    }
-    let jenis = JenisProdukAi::dari_str(jenis).ok_or_else(|| tidak_valid("Jenis produk AI tidak dikenal"))?;
-    if product_amount < 0 {
-        return Err(tidak_valid("Nominal produk tidak boleh negatif"));
-    }
-    if gross_amount < 0 {
-        return Err(tidak_valid("Nominal pembayaran tidak boleh negatif"));
-    }
-    Ok(jenis)
-}
-
-/// Durasi hari langganan untuk kontrak pemenuhan AI; topup tidak berdurasi.
-pub fn durasi_hari_ai(jenis: JenisProdukAi, product_amount: i64) -> i32 {
-    match jenis {
-        JenisProdukAi::Subscription => product_amount.clamp(0, i32::MAX as i64) as i32,
-        JenisProdukAi::Topup => 0,
-    }
 }

@@ -55,22 +55,6 @@ use laravel::testing::prelude::*;
 ///   dibatasi 5000 baris; email payout best-effort (kegagalan kirim tidak
 ///   menggagalkan baris+audit, perbaikan dari lama). `platform_fee_percent`
 ///   double (persen pecahan dari env tetap bisa disimpan).
-/// - AI batch 3: `ai_sessions.messages[]` tertanam -> tabel `ai_messages`;
-///   `topupProducts[]`/`subscriptionPlans[]` tertanam di settings -> tabel
-///   `ai_topup_products`/`ai_subscription_plans` (+`urutan`);
-///   `appliedOrderIds: string[]` -> kolom JSON `applied_order_ids`;
-///   uang float (delta/costUsed) -> mikro-IDR `i64` (`delta_micro`,
-///   `cost_used_micro`), nilai DTO rupiah tetap identik; `date` string ->
-///   kolom DATE asli; reason ledger `refund-race` (nilai nyata lama di luar
-///   enum skema) resmi masuk enum DB; env packs legacy dibuang (produk hanya
-///   dari tabel pengaturan); estimasi token per bytea (lama per unit UTF-16
-///   JS), judul otomatis per char — identik untuk ASCII; usage layanan
-///   eksternal dipakai bila dilaporkan (lama selalu estimasi teks); klaim
-///   kuota race satu UPDATE atomik bersyarat; kuota tamu di cache framework
-///   per IP+tanggal UTC (lama in-memory per pod); tarif per 1M bilangan
-///   bulat (lama number bebas), `tax_percent` tetap double; urutan pesan
-///   deterministik `(created_at, id)`; flag mock checkout disimpulkan dari
-///   `snap_token` kosong; dev-settle DTO status `"settlement"`.
 /// - Pencarian batch 3: tanpa tabel baru. `source` fallback `"sql"` (lama
 ///   `"mongodb"`); nama mentor pada dokumen/kartu selalu `"Mentor"` (tidak
 ///   ada kontrak identitas nama mentor); parameter query snake_case dengan
@@ -252,7 +236,7 @@ const PERUBAHAN: &[(&str, &str, &str)] = &[
     ("media", "-", "course_id:integer"),
     ("media", "-", "status:enum"),
     // Pembayaran: collection Mongo transactions/earnings_ledger/
-    // payment_invoices/payout_requests/ai_orders -> tabel relasional.
+    // payment_invoices/payout_requests -> tabel relasional.
     ("payments", "userId:teks", "user_id:integer"),
     ("payments", "courseId:teks", "course_id:integer"),
     ("payments", "mentorId:teks", "mentor_id:integer"),
@@ -306,80 +290,6 @@ const PERUBAHAN: &[(&str, &str, &str)] = &[
     ("payouts", "adminNote:teks", "admin_note:teks"),
     ("payouts", "processedBy:teks", "processed_by:integer"),
     ("payouts", "processedAt:timestamp", "processed_at:timestamp"),
-    ("ai_orders", "userId:teks", "user_id:integer"),
-    ("ai_orders", "productId:teks", "product_id:teks"),
-    ("ai_orders", "productLabel:teks", "product_label:teks"),
-    ("ai_orders", "productKind:teks", "product_kind:enum"),
-    ("ai_orders", "productAmount:integer", "product_amount:integer"),
-    ("ai_orders", "orderId:teks", "order_id:teks"),
-    ("ai_orders", "grossAmount:integer", "gross_amount:integer"),
-    ("ai_orders", "status:teks", "status:enum"),
-    ("ai_orders", "snapToken:teks", "snap_token:teks"),
-    ("ai_orders", "redirectUrl:teks", "redirect_url:teks"),
-    ("ai_orders", "paymentType:teks", "payment_type:teks"),
-    ("ai_orders", "webhookPayload:teks_panjang", "webhook_payload:lain"),
-    ("ai_orders", "settledAt:timestamp", "settled_at:timestamp"),
-    ("ai_orders", "fulfillmentPending:boolean", "fulfillment_pending:boolean"),
-    ("ai_orders", "fulfillmentLease:teks", "fulfillment_lease:teks"),
-    (
-        "ai_orders",
-        "fulfillmentLeaseUntil:timestamp",
-        "fulfillment_lease_until:timestamp",
-    ),
-    // AI: pesan tertanam -> ai_messages; produk tertanam -> tabel produk;
-    // uang float -> mikro-IDR; date string -> DATE; refund-race resmi enum.
-    ("ai_sessions", "userId:teks", "user_id:integer"),
-    ("ai_sessions", "tool:teks", "tool:enum"),
-    ("ai_sessions", "messages:teks_panjang", "-"),
-    ("ai_messages", "-", "session_id:integer"),
-    ("ai_messages", "-", "role:enum"),
-    ("ai_messages", "-", "text:teks_panjang"),
-    ("ai_messages", "-", "attachments:lain"),
-    ("ai_subscriptions", "userId:teks", "user_id:integer"),
-    ("ai_subscriptions", "plan:teks", "plan:enum"),
-    ("ai_subscriptions", "status:teks", "status:enum"),
-    ("ai_subscriptions", "startedAt:timestamp", "started_at:timestamp"),
-    ("ai_subscriptions", "expiresAt:timestamp", "expires_at:timestamp"),
-    ("ai_subscriptions", "lastOrderId:teks", "last_order_id:teks"),
-    ("ai_subscriptions", "appliedOrderIds:lain", "applied_order_ids:lain"),
-    ("ai_credit_ledger", "userId:teks", "user_id:integer"),
-    ("ai_credit_ledger", "delta:float", "delta_micro:integer"),
-    ("ai_credit_ledger", "reason:teks", "reason:enum"),
-    ("ai_credit_ledger", "orderId:teks", "order_id:teks"),
-    ("ai_credit_ledger", "note:teks", "note:teks"),
-    ("ai_usage_daily", "userId:teks", "user_id:integer"),
-    ("ai_usage_daily", "date:teks", "date:date"),
-    ("ai_usage_daily", "userMessages:integer", "user_messages:integer"),
-    ("ai_usage_daily", "tokensUsed:integer", "tokens_used:integer"),
-    ("ai_usage_daily", "inputTokens:integer", "input_tokens:integer"),
-    ("ai_usage_daily", "outputTokens:integer", "output_tokens:integer"),
-    ("ai_usage_daily", "cacheTokens:integer", "cache_tokens:integer"),
-    ("ai_usage_daily", "costUsed:float", "cost_used_micro:integer"),
-    ("ai_pricing_settings", "inputPer1M:integer", "input_per_1m:integer"),
-    ("ai_pricing_settings", "outputPer1M:integer", "output_per_1m:integer"),
-    ("ai_pricing_settings", "cachePer1M:integer", "cache_per_1m:integer"),
-    ("ai_pricing_settings", "topupProducts:lain", "-"),
-    (
-        "ai_pricing_settings",
-        "minTopupAmount:integer",
-        "min_topup_amount:integer",
-    ),
-    ("ai_pricing_settings", "subscriptionPlans:lain", "-"),
-    ("ai_pricing_settings", "taxPercent:float", "tax_percent:float"),
-    ("ai_topup_products", "-", "settings_id:integer"),
-    ("ai_topup_products", "-", "product_id:teks"),
-    ("ai_topup_products", "-", "label:teks"),
-    ("ai_topup_products", "-", "amount:integer"),
-    ("ai_topup_products", "-", "price:integer"),
-    ("ai_topup_products", "-", "urutan:integer"),
-    ("ai_subscription_plans", "-", "settings_id:integer"),
-    ("ai_subscription_plans", "-", "plan_id:teks"),
-    ("ai_subscription_plans", "-", "label:teks"),
-    ("ai_subscription_plans", "-", "duration_days:integer"),
-    ("ai_subscription_plans", "-", "price:integer"),
-    ("ai_subscription_plans", "-", "original_price:integer"),
-    ("ai_subscription_plans", "-", "discount_label:teks"),
-    ("ai_subscription_plans", "-", "urutan:integer"),
 ];
 
 /// Skema baru dibandingkan dengan skema aplikasi lama. Setiap perbedaan harus tercatat di

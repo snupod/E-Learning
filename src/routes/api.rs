@@ -10,7 +10,6 @@ pub fn routes(route: &mut Router) {
     crate::modules::sosial::routes(route);
     crate::modules::media::routes(route);
     crate::modules::pembayaran::routes(route);
-    crate::modules::ai::routes(route);
     crate::modules::identitas::handlers::token::routes_token(route);
     crate::modules::pencarian::routes(route);
 }

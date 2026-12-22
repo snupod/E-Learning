@@ -21,7 +21,6 @@ use super::domain;
 use super::models::{ApiToken, AuthOtp, EmailChallenge, Role, SsoToken, User};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::adaptor::waktu::sekarang;
-use crate::config::ai::Ai;
 use crate::config::identitas::Identitas;
 use crate::kernel::galat::{Galat, JenisGalat};
 
@@ -1110,8 +1109,8 @@ pub async fn terbitkan_token_sso(user_id: u64, app_id: &str, user_agent: &str) -
     .await?;
 
     let url_aplikasi = laravel::config()
-        .section::<Ai>()
-        .app_url
+        .section::<Identitas>()
+        .sso_app_url
         .clone()
         .filter(|nilai| !nilai.trim().is_empty())
         .unwrap_or_else(|| "http://localhost:5174".to_owned());

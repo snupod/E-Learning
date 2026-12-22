@@ -1,10 +1,3 @@
-mod ai_harga;
-mod ai_konsumsi;
-mod ai_pemenuhan;
-mod ai_relay;
-mod ai_sesi;
-mod ai_tamu;
-mod ai_token;
 mod belajar_catatan;
 mod belajar_enrollment;
 mod belajar_kuis;
@@ -31,7 +24,6 @@ mod media_playback;
 mod media_presign;
 mod media_raw;
 mod media_thumbnail;
-mod pembayaran_ai_checkout;
 mod pembayaran_checkout;
 mod pembayaran_fulfillment;
 mod pembayaran_invoice;

@@ -243,7 +243,7 @@ pub const DAFTAR: &[Modul] = &[
     },
     Modul {
         nama: "pembayaran",
-        tabel: &["ai_orders", "earnings_ledger", "invoices", "payments", "payouts"],
+        tabel: &["earnings_ledger", "invoices", "payments", "payouts"],
         proses: &[
             Proses {
                 id: "pembayaran_checkout",
@@ -251,7 +251,7 @@ pub const DAFTAR: &[Modul] = &[
             },
             Proses {
                 id: "pembayaran_webhook",
-                nama: "Webhook gateway: tanda tangan SHA-512, mapping & transisi status, dispatch ai-",
+                nama: "Webhook gateway: tanda tangan SHA-512, mapping & transisi status",
             },
             Proses {
                 id: "pembayaran_fulfillment",
@@ -268,53 +268,6 @@ pub const DAFTAR: &[Modul] = &[
             Proses {
                 id: "pembayaran_rekonsiliasi",
                 nama: "Rekonsiliasi: sinkron ke gateway, expire paksa, pindai pending",
-            },
-            Proses {
-                id: "pembayaran_ai_checkout",
-                nama: "Checkout AI: mulai_checkout_ai, dev-settle, fulfillment kontrak",
-            },
-        ],
-    },
-    Modul {
-        nama: "ai",
-        tabel: &[
-            "ai_credit_ledger",
-            "ai_messages",
-            "ai_pricing_settings",
-            "ai_sessions",
-            "ai_subscriptions",
-            "ai_subscription_plans",
-            "ai_topup_products",
-            "ai_usage_daily",
-        ],
-        proses: &[
-            Proses {
-                id: "ai_sesi",
-                nama: "Sesi AI: CRUD milik sendiri dan relay pesan",
-            },
-            Proses {
-                id: "ai_relay",
-                nama: "Relay pesan ke layanan AI eksternal per tool",
-            },
-            Proses {
-                id: "ai_tamu",
-                nama: "Pesan tamu publik dengan kuota per IP",
-            },
-            Proses {
-                id: "ai_konsumsi",
-                nama: "Konsumsi billing pesan: keputusan pro/gratis/debit",
-            },
-            Proses {
-                id: "ai_token",
-                nama: "Estimasi token dan biaya pesan per 1M token",
-            },
-            Proses {
-                id: "ai_harga",
-                nama: "Pengaturan harga dan produk AI (admin)",
-            },
-            Proses {
-                id: "ai_pemenuhan",
-                nama: "Pemenuhan order AI: langganan & top-up idempoten",
             },
         ],
     },
