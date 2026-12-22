@@ -85,12 +85,19 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
 
 ## Terblokir / lanjutan
 
+- **Agen paralel (worktree terpisah) yang sudah digabung ke `main`:**
+  - `fitur-transaksi` (commit `b6178db`): kontrak kernel `PenyediaTransaksiPeserta`
+    + adaptor pembayaran, tab "Transaksi" di `BelajarSaya` dengan unduh invoice.
+    Verifikasi: `belajar_web` 5/5, clippy, typecheck/lint hijau.
+  - `fitur-sertifikat` (commit `a1b8e64`): render PDF sertifikat (kernel
+    `pdf.rs` dipakai ulang invoice), unggah lewat kontrak `Penyimpan::unggah`,
+    baris media via kontrak `PendaftarMedia`, email best-effort, jadwal tiap
+    menit + command `certificates:render`. Verifikasi pasca-merge: belajar 45,
+    media 20, media_http 7, pembayaran 39, batas_modul 12, batas_framework 3
+    lulus; 0 gagal.
+- Agen yang masih berjalan: kontrak `PencatatStatistikKursus` dan paritas UI.
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
   dilakukan; toast notifikasi dan penyimpanan posisi YouTube belum diport.
 - Tabel TUGAS "Paritas web lanjutan" tetap `Berjalan` sampai uji manual itu.
-- Sisa migrasi lain yang belum dikerjakan (dari inventaris): kontrak
-  `PencatatStatistikKursus` terpadu, job render PDF sertifikat + email,
-  tab transaksi siswa + unduh invoice, Google GIS, dan konversi data Mongo.
-- Batch berikutnya: paritas panel admin yang masih bolong (Sertifikat admin,
-  tab transaksi siswa) dan fitur web lain (NotificationCenter, simpan posisi
-  video di Learn, Google GIS).
+- Sisa migrasi lain yang belum dikerjakan (dari inventaris): Google GIS dan
+  konversi data Mongo.
