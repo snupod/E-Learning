@@ -22,6 +22,7 @@ use super::models::{ApiToken, AuthOtp, EmailChallenge, Role, SsoToken, User};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::adaptor::waktu::sekarang;
 use crate::config::ai::Ai;
+use crate::config::identitas::Identitas;
 use crate::kernel::galat::{Galat, JenisGalat};
 
 type Hasil<T> = laravel::Result<T>;
@@ -756,7 +757,11 @@ fn boolean_klaim(nilai: &Value, kunci: &str) -> bool {
 /// (4xx), aud/iss/exp salah dibalas 401 seperti tangkapan semua galat lama.
 /// `GOOGLE_CLIENT_ID` kosong = fitur mati jujur 503 konfigurasi (paritas lama).
 pub async fn verifikasi_credential_google(credential: &str, nonce: &str) -> Hasil<domain::google::ProfilGoogle> {
-    let client_id = std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default();
+    let client_id = laravel::config()
+        .section::<Identitas>()
+        .google_client_id
+        .clone()
+        .unwrap_or_default();
     let client_id = client_id.trim();
     if client_id.is_empty() {
         return Err(dengan_status(503, "Login Google belum tersedia"));

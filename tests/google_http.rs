@@ -14,6 +14,14 @@ const NONCE: &str = "nonce-uji-google";
 const SUBJECT: &str = "subject-google-uji";
 const EMAIL: &str = "pengguna.google@uji.test";
 
+/// Aplikasi test dengan client id Google dari `with_envs`: kedua situs Google
+/// membaca section config `Identitas`, bukan process env.
+fn aplikasi_google() -> Application {
+    app::testing::configure()
+        .with_env("GOOGLE_CLIENT_ID", CLIENT_ID)
+        .create()
+}
+
 /// Bentuk respons tokeninfo Google untuk token yang sah: `exp` dan
 /// `email_verified` berupa teks (bukan angka/boolean) seperti aslinya.
 fn tokeninfo_sah() -> Value {
@@ -32,18 +40,15 @@ fn tokeninfo_sah() -> Value {
     })
 }
 
-/// Daftarkan client id uji lalu POST credential ke handler Google existing.
+/// POST credential ke handler Google existing.
 async fn kirim_google(app: &Application, mode: &str) -> laravel::testing::TestResponse {
-    // SAFETY: semua test berkas ini menulis nilai yang sama persis sebelum
-    // request; tidak ada pembaca lain yang bergantung pada nilai antara.
-    unsafe { std::env::set_var("GOOGLE_CLIENT_ID", CLIENT_ID) };
     app.post("/auth/google")
         .cookie("lms_google_nonce", NONCE)
         .json(json!({ "credential": "token-google-uji", "mode": mode }))
         .await
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn sukses_google_masuk_pengguna_existing(app: Application) -> laravel::Result<()> {
     let user = create!(User::factory() {
         email: EMAIL,
@@ -68,7 +73,7 @@ async fn sukses_google_masuk_pengguna_existing(app: Application) -> laravel::Res
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn sukses_google_register_user_baru(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("oauth2.googleapis.com/tokeninfo*", tokeninfo_sah());
 
@@ -91,7 +96,7 @@ async fn sukses_google_register_user_baru(app: Application) -> laravel::Result<(
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn gagal_google_mode_masuk_tanpa_akun_tidak_membuat_akun(app: Application) {
     let _http = client::fake().with("oauth2.googleapis.com/tokeninfo*", tokeninfo_sah());
 
@@ -100,7 +105,7 @@ async fn gagal_google_mode_masuk_tanpa_akun_tidak_membuat_akun(app: Application)
     app.assert_database_missing("users", json!({ "email": EMAIL })).await;
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn gagal_google_aud_salah_ditolak(app: Application) {
     let mut tokeninfo = tokeninfo_sah();
     tokeninfo["aud"] = json!("999-client-lain.apps.googleusercontent.com");
@@ -114,7 +119,7 @@ async fn gagal_google_aud_salah_ditolak(app: Application) {
     app.assert_database_missing("users", json!({ "email": EMAIL })).await;
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn gagal_google_nonce_tidak_cocok_ditolak(app: Application) {
     let mut tokeninfo = tokeninfo_sah();
     tokeninfo["nonce"] = json!("nonce-orientasi-lain");
@@ -128,7 +133,7 @@ async fn gagal_google_nonce_tidak_cocok_ditolak(app: Application) {
     app.assert_database_missing("users", json!({ "email": EMAIL })).await;
 }
 
-#[laravel::test]
+#[laravel::test(app = aplikasi_google)]
 async fn gagal_google_tokeninfo_gagal_dihubungi_galat_jujur(app: Application) {
     let http = client::fake().with("oauth2.googleapis.com/tokeninfo*", client::failed_connection());
 
@@ -140,4 +145,23 @@ async fn gagal_google_tokeninfo_gagal_dihubungi_galat_jujur(app: Application) {
         .assert_guest();
     http.assert_sent_count(1);
     app.assert_database_missing("users", json!({ "email": EMAIL })).await;
+}
+
+#[laravel::test(app = aplikasi_google)]
+async fn sukses_konfigurasi_google_mengirim_client_id_dan_nonce(app: Application) {
+    app.get("/auth/google")
+        .await
+        .assert_ok()
+        .assert_json_path("clientId", CLIENT_ID)
+        .assert_json_path_where("nonce", |nonce: String| !nonce.is_empty())
+        .assert_cookie_present("lms_google_nonce");
+}
+
+#[laravel::test]
+async fn sukses_konfigurasi_google_kosong_menyembunyikan_tombol(app: Application) {
+    app.get("/auth/google")
+        .await
+        .assert_ok()
+        .assert_json(json!({ "clientId": null, "nonce": null }))
+        .assert_cookie_missing("lms_google_nonce");
 }
