@@ -263,5 +263,17 @@ async fn reindex_es_lokal_nyata(app: Application) -> laravel::Result<()> {
     let body: serde_json::Value = respon.json();
     assert!(body["reindexed"].is_number(), "respons wajib membawa jumlah: {body}");
 
+    // Audit reindex tercatat seperti aplikasi lama.
+    app.assert_database_has(
+        "audit_logs",
+        json!({
+            "actor_id": admin.id,
+            "actor_role": "admin",
+            "action": "search.reindex",
+            "target_type": "search",
+        }),
+    )
+    .await;
+
     Ok(())
 }

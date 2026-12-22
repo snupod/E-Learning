@@ -9,6 +9,8 @@ use crate::adaptor::galat::ke_galat_framework;
 use crate::kernel::galat::{Galat, JenisGalat};
 use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::models::{Role, User};
+use crate::modules::pengaturan::actions as pengaturan_actions;
+use crate::modules::pengaturan::domain::audit::AuditMasuk;
 
 /// Query pencarian lama: `q`, `categoryId`, `freeOnly`, `difficulty`,
 /// `language`, `page`, `limit`, `sort`. Nama snake_case mengikuti
@@ -56,8 +58,7 @@ pub async fn index(
 }
 
 /// `POST /admin/search/reindex` (admin ditegakkan di handler).
-/// Audit `search.reindex` lama belum ditulis: kontrak audit lintas
-/// modul belum tersedia (lihat CATATAN).
+/// Audit `search.reindex` dicatat seperti lama (fire-and-forget).
 pub async fn reindex(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<serde_json::Value>> {
     if me.role != Role::Admin {
         return Err(ke_galat_framework(Galat::baru(
@@ -66,5 +67,16 @@ pub async fn reindex(Authenticated(me): Authenticated<User>) -> laravel::Result<
         )));
     }
     let jumlah = actions::reindex_penuh().await.map_err(ke_galat_framework)?;
+    pengaturan_actions::catat_audit(
+        AuditMasuk {
+            aktor_id: me.id.to_string(),
+            peran: me.role.sebagai_str().to_owned(),
+            aksi: "search.reindex".to_owned(),
+            tipe_target: "search".to_owned(),
+            id_target: String::new(),
+        },
+        serde_json::json!({ "reindexed": jumlah }),
+    )
+    .await;
     Ok(Json(serde_json::json!({ "reindexed": jumlah })))
 }

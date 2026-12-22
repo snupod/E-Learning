@@ -74,6 +74,10 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   `cargo run -- event:list` menampilkan pasangan event-pendengar, dan test
   `katalog_web` (dengan `event::fake`) memastikan event terkirim saat kursus
   diubah; 5/5 hijau.
+- **Batch 9:** audit `search.reindex` ditulis di handler reindex admin
+  (`pengaturan::actions::catat_audit`, fire-and-forget seperti payout), dan
+  test `#[ignore]` reindex ES lokal diperluas untuk memeriksa baris
+  `audit_logs`. Folder kosong `src/models/` dihapus.
 - **Verifikasi akhir:** seluruh `cargo test` hijau (42 suite, 0 gagal di log,
   dijalankan ulang setelah batch terakhir), `cargo clippy --all-targets -- -D
   warnings` bersih, `npm run check` hijau. Baris TUGAS "Paritas panel admin
