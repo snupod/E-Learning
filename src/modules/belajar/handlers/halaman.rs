@@ -428,7 +428,7 @@ pub async fn learn(
         })
         .collect();
 
-    let (progres, positions) = match actions::ambil_progres(me.id, course_id).await {
+    let (progres, positions, selesai) = match actions::ambil_progres(me.id, course_id).await {
         Ok(l) => (
             ProgresDto {
                 percent: l.percent,
@@ -436,6 +436,7 @@ pub async fn learn(
                 total: l.total,
             },
             l.positions.clone(),
+            l.lecture_ids.clone(),
         ),
         Err(_) => (
             ProgresDto {
@@ -444,12 +445,13 @@ pub async fn learn(
                 total: view.daftar_item.len() as i64,
             },
             std::collections::HashMap::new(),
+            Vec::new(),
         ),
     };
 
-    let terakhir = actions::enrollment_saya(me.id, course_id)
-        .await
-        .ok()
+    let enrollment = actions::enrollment_saya(me.id, course_id).await.ok();
+    let terdaftar = enrollment.is_some();
+    let terakhir = enrollment
         .and_then(|e| e.last_lecture_id)
         .filter(|id| view.daftar_item.iter().any(|l| l.id == *id));
     let terpilih = query
@@ -552,6 +554,8 @@ pub async fn learn(
             catatan_aktif,
             catatan_daftar,
             positions,
+            selesai,
+            terdaftar,
         },
     ))
 }

@@ -1,11 +1,21 @@
 import { router, useForm } from '@inertiajs/react';
 import DOMPurify from 'dompurify';
-import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, PlayCircle, Trophy } from 'lucide-react';
+import {
+    BookOpen,
+    Check,
+    CheckCircle2,
+    FileText,
+    MessageCircleQuestion,
+    NotebookPen,
+    PlayCircle,
+    Trophy,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { unggahBerkas } from '../../lib/unggah';
-import { formatTanggal, formatDuration } from '../../lib/utils';
+import { cn, formatTanggal, formatDuration } from '../../lib/utils';
 
 const KONFIG_SANITASI = {
     ALLOWED_TAGS: [
@@ -527,6 +537,8 @@ function BagianDiskusi({ courseId, lectureId }: { courseId: number; lectureId: n
     const [body, setBody] = useState('');
     const [balasan, setBalasan] = useState<Record<number, string>>({});
     const [sibuk, setSibuk] = useState(false);
+    const [urut, setUrut] = useState<'terbaru' | 'terlama'>('terbaru');
+    const [filter, setFilter] = useState<'semua' | 'belum-dijawab'>('semua');
 
     const muat = async () => {
         try {
@@ -542,7 +554,13 @@ function BagianDiskusi({ courseId, lectureId }: { courseId: number; lectureId: n
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [courseId]);
 
-    const tampil = lectureId == null ? threads : threads.filter((t) => t.lecture_id === lectureId);
+    const tampil = (lectureId == null ? threads : threads.filter((t) => t.lecture_id === lectureId))
+        .filter((t) => filter === 'semua' || t.replies.length === 0)
+        .sort((a, b) =>
+            urut === 'terbaru'
+                ? new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+                : new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+        );
 
     const kirimThread = async () => {
         if (body.trim().length < 3) return;
@@ -595,6 +613,28 @@ function BagianDiskusi({ courseId, lectureId }: { courseId: number; lectureId: n
                 <Button size="sm" disabled={sibuk || body.trim().length < 3} onClick={() => void kirimThread()}>
                     Kirim
                 </Button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+                <select
+                    aria-label="Urutkan diskusi"
+                    value={urut}
+                    onChange={(e) => setUrut(e.target.value as 'terbaru' | 'terlama')}
+                    className="h-9 rounded-lg border border-[#d4dced] bg-white px-2.5 text-xs"
+                >
+                    <option value="terbaru">Terbaru</option>
+                    <option value="terlama">Terlama</option>
+                </select>
+                <select
+                    aria-label="Filter diskusi"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value as 'semua' | 'belum-dijawab')}
+                    className="h-9 rounded-lg border border-[#d4dced] bg-white px-2.5 text-xs"
+                >
+                    <option value="semua">Semua diskusi</option>
+                    <option value="belum-dijawab">Belum dijawab</option>
+                </select>
+                <span className="font-mono text-[10px] text-[#556475]">{tampil.length} diskusi</span>
             </div>
 
             <div className="mt-6 space-y-5">
@@ -695,6 +735,8 @@ function Learn({
     catatan_aktif,
     catatan_daftar,
     positions,
+    selesai,
+    terdaftar,
 }: {
     course: Kursus;
     curriculum: Bab[];
@@ -704,8 +746,12 @@ function Learn({
     catatan_aktif: string | null;
     catatan_daftar: Catatan[];
     positions: Record<number, number>;
+    selesai: number[];
+    terdaftar: boolean;
 }) {
     const selesaiForm = useForm({});
+    const [menandai, setMenandai] = useState<number | null>(null);
+    const selesaiSet = new Set(selesai);
     const [tabSidebar, setTabSidebar] = useState<'kurikulum' | 'catatan'>('kurikulum');
     const youtube = lecture ? embedYoutube(lecture.video_key) : null;
     const posisiTersimpan = useRef(0);
@@ -735,30 +781,77 @@ function Learn({
         router.get(`/belajar/${course.id}`, { lecture: id }, { preserveScroll: true });
     };
 
+    const tandai = async (item: ItemRingkas) => {
+        const ok = await confirmDialog({
+            title: 'Tandai materi selesai?',
+            message: `"${item.title}" akan ditandai selesai dan progres kursus ikut diperbarui.`,
+            confirmText: 'Tandai Selesai',
+        });
+        if (!ok) return;
+        setMenandai(item.id);
+        router.post(
+            `/belajar/${course.id}/lectures/${item.id}/selesai`,
+            {},
+            { preserveScroll: true, preserveState: true, onFinish: () => setMenandai(null) },
+        );
+    };
+
     // Urutan materi datar (bab lalu sub-bab) untuk tombol Sebelumnya/Berikutnya.
     const urutan = curriculum.flatMap((bab) => [...bab.items, ...bab.subsections.flatMap((sub) => sub.items)]);
     const indeks = lecture ? urutan.findIndex((item) => item.id === lecture.id) : -1;
     const sebelumnya = indeks > 0 ? urutan[indeks - 1] : null;
     const berikutnya = indeks >= 0 && indeks < urutan.length - 1 ? urutan[indeks + 1] : null;
 
-    const barisItem = (item: ItemRingkas) => (
-        <button
-            key={item.id}
-            type="button"
-            onClick={() => buka(item.id)}
-            className={
-                lecture?.id === item.id
-                    ? 'flex w-full items-center gap-2.5 rounded-lg bg-[#2f57ef]/10 px-3 py-2.5 text-left text-sm font-semibold text-[#2f57ef]'
-                    : 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-[#f5f7fa]'
-            }
-        >
-            {ikonTipe(item.lecture_type)}
-            <span className="min-w-0 flex-1 truncate">{item.title}</span>
-            {item.duration_sec > 0 && (
-                <span className="font-mono text-[10px] text-[#556475]">{formatDuration(item.duration_sec)}</span>
-            )}
-        </button>
-    );
+    const barisItem = (item: ItemRingkas) => {
+        const aktif = lecture?.id === item.id;
+        const lunas = selesaiSet.has(item.id);
+        return (
+            <div
+                key={item.id}
+                className={cn(
+                    'flex items-center gap-1 rounded-lg transition',
+                    aktif ? 'bg-[#2f57ef]/10' : 'hover:bg-[#f5f7fa]',
+                )}
+            >
+                <button
+                    type="button"
+                    onClick={() => buka(item.id)}
+                    className={cn(
+                        'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left text-sm',
+                        aktif && 'font-semibold text-[#2f57ef]',
+                    )}
+                >
+                    {ikonTipe(item.lecture_type)}
+                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    {item.duration_sec > 0 && (
+                        <span className="font-mono text-[10px] text-[#556475]">
+                            {formatDuration(item.duration_sec)}
+                        </span>
+                    )}
+                </button>
+                {lunas ? (
+                    <span
+                        aria-label="Selesai"
+                        title="Selesai"
+                        className="mr-3 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-[#2f57ef] text-white"
+                    >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                ) : terdaftar ? (
+                    <button
+                        type="button"
+                        aria-label={`Tandai selesai: ${item.title}`}
+                        title="Tandai selesai"
+                        disabled={menandai === item.id}
+                        onClick={() => void tandai(item)}
+                        className="mr-3 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] border border-[#d4dced] text-transparent transition hover:border-[#2f57ef] hover:text-[#2f57ef] disabled:opacity-50"
+                    >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                    </button>
+                ) : null}
+            </div>
+        );
+    };
 
     return (
         <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 lg:flex-row lg:items-start">
@@ -967,18 +1060,20 @@ function Learn({
                                         )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            size="sm"
-                                            disabled={selesaiForm.processing}
-                                            onClick={() =>
-                                                selesaiForm.post(
-                                                    `/belajar/${course.id}/lectures/${lecture.id}/selesai`,
-                                                    { preserveScroll: true },
-                                                )
-                                            }
-                                        >
-                                            {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
-                                        </Button>
+                                        {terdaftar && !selesaiSet.has(lecture.id) && (
+                                            <Button
+                                                size="sm"
+                                                disabled={selesaiForm.processing}
+                                                onClick={() =>
+                                                    selesaiForm.post(
+                                                        `/belajar/${course.id}/lectures/${lecture.id}/selesai`,
+                                                        { preserveScroll: true },
+                                                    )
+                                                }
+                                            >
+                                                {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
+                                            </Button>
+                                        )}
                                         {berikutnya && (
                                             <Button
                                                 size="sm"

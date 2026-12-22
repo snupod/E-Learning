@@ -7,9 +7,9 @@ use std::sync::Arc;
 use app::kernel::galat::Galat;
 use app::kernel::kontrak::penyedia_transaksi::{DaftarTransaksiPeserta, PenyediaTransaksiPeserta, TransaksiPeserta};
 use app::kernel::kontrak::penyimpan::MasaDepan;
-use app::modules::belajar::models::Certificate;
+use app::modules::belajar::models::{Certificate, Enrollment, LectureProgress};
 use app::modules::identitas::models::{Role, User};
-use app::modules::katalog::models::Course;
+use app::modules::katalog::models::{Course, Lecture, Section};
 use app::modules::pembayaran::domain::nomor_invoice;
 use app::modules::pembayaran::models::{Invoice, Payment};
 use laravel::db::Json;
@@ -244,6 +244,133 @@ async fn alur_pembayaran_invoice_tab_transaksi_dan_pdf_pemilik_admin(app: Applic
         .acting_as(&lain)
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_learn_web_status_selesai_dan_tandai_selesai(app: Application) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let kursus = create!(Course {
+        title: "Kursus Learn Uji",
+        slug: format!("kursus-learn-uji-{}", mentor.id),
+        summary: "Ringkasan kursus learn uji",
+        description: "Deskripsi kursus learn uji halaman belajar.",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    let alamat_learn = format!("/belajar/{}", kursus.id);
+    let bab = create!(Section {
+        title: "Bab Learn",
+        order: 0,
+        course_id: kursus.id,
+        ..
+    })
+    .await?;
+    let artikel = create!(Lecture {
+        title: "Artikel Learn",
+        lecture_type: "article",
+        order: 0,
+        course_id: kursus.id,
+        section_id: bab.id,
+        sub_section_id: None,
+        ..
+    })
+    .await?;
+    let berkas = create!(Lecture {
+        title: "Berkas Learn",
+        lecture_type: "file",
+        order: 1,
+        course_id: kursus.id,
+        section_id: bab.id,
+        sub_section_id: None,
+        ..
+    })
+    .await?;
+    let video = create!(Lecture {
+        title: "Video Learn",
+        lecture_type: "video",
+        video_key: "video/learn-uji.mp4".to_owned(),
+        duration_sec: 2,
+        order: 2,
+        course_id: kursus.id,
+        section_id: bab.id,
+        sub_section_id: None,
+        ..
+    })
+    .await?;
+    let enrollment = create!(Enrollment {
+        user_id: siswa.id,
+        course_id: kursus.id,
+        ..
+    })
+    .await?;
+    create!(LectureProgress {
+        enrollment_id: enrollment.id,
+        lecture_id: berkas.id,
+        course_id: kursus.id,
+        completed: true,
+        completed_at: Some(laravel::now()),
+        ..
+    })
+    .await?;
+
+    // GET Learn membawa status selesai per item (lecture_ids laporan progres).
+    app.get(format!("/belajar/{}", kursus.id))
+        .acting_as(&siswa)
+        .await
+        .assert_inertia()
+        .component("Belajar/Learn")
+        .equals("progres.done", 1)
+        .equals("terdaftar", true)
+        .satisfies("selesai", |ids: Vec<u64>| ids == vec![berkas.id])
+        .has("positions");
+
+    // Tombol selesai sidebar: artikel ditandai lewat rute web, kembali ke halaman
+    // dengan flash sukses dan prop selesai yang sudah memuat artikel.
+    app.post(format!("/belajar/{}/lectures/{}/selesai", kursus.id, artikel.id))
+        .from(alamat_learn.as_str())
+        .acting_as(&siswa)
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Belajar/Learn")
+        .equals("flash.success", "Materi ditandai selesai.")
+        .satisfies("selesai", |ids: Vec<u64>| {
+            ids.contains(&artikel.id) && ids.contains(&berkas.id)
+        });
+
+    let baris_artikel = LectureProgress::first_where(
+        LectureProgress::enrollment_id.eq(enrollment.id) & LectureProgress::lecture_id.eq(artikel.id),
+    )
+    .await?
+    .expect("progres artikel harus tersimpan setelah ditandai selesai");
+    assert!(baris_artikel.completed);
+
+    // Video yang belum ditonton tetap ditolak: anti-cheat posisi video tidak dilonggarkan.
+    app.post(format!("/belajar/{}/lectures/{}/selesai", kursus.id, video.id))
+        .from(alamat_learn.as_str())
+        .acting_as(&siswa)
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("flash.error", "Tonton video dari awal sampai akhir terlebih dahulu");
+    let baris_video = LectureProgress::first_where(
+        LectureProgress::enrollment_id.eq(enrollment.id) & LectureProgress::lecture_id.eq(video.id),
+    )
+    .await?;
+    assert!(baris_video.is_none_or(|b| !b.completed));
 
     Ok(())
 }
