@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticate;
+use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::routing::Router;
@@ -26,10 +27,12 @@ use super::courses::{PesanMasuk, SaringanAdmin, SaringanMentor, SimpanKursus, Te
 use super::lecture_quizzes::SimpanKuis;
 use super::lectures::{SimpanLecture, UbahLecture};
 use super::sections::{SimpanBab, UbahBab};
+use super::tautan_media;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::kernel::galat::{Galat, JenisGalat};
 use crate::kernel::kontrak::penyedia_ulasan::{PenyediaUlasan, UlasanTampil};
+use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::actions as identitas_actions;
 use crate::modules::identitas::models::{Role, User};
 
@@ -136,13 +139,19 @@ pub struct KartuKursusHalaman {
     pub category_id: Option<u64>,
     pub category_name: String,
     pub has_thumbnail: bool,
+    pub thumbnail_url: Option<String>,
     pub featured: bool,
     pub rejection_note: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
-fn kartu_dto(course: &Course, category_name: &str, mentor_name: &str) -> KartuKursusHalaman {
+fn kartu_dto(
+    course: &Course,
+    category_name: &str,
+    mentor_name: &str,
+    thumbnail_url: Option<String>,
+) -> KartuKursusHalaman {
     KartuKursusHalaman {
         id: course.id,
         title: course.title.clone(),
@@ -162,6 +171,7 @@ fn kartu_dto(course: &Course, category_name: &str, mentor_name: &str) -> KartuKu
         category_id: course.category_id,
         category_name: category_name.to_owned(),
         has_thumbnail: !course.thumbnail_key.is_empty(),
+        thumbnail_url,
         featured: course.featured,
         rejection_note: course.rejection_note.clone(),
         created_at: course.created_at,
@@ -169,21 +179,21 @@ fn kartu_dto(course: &Course, category_name: &str, mentor_name: &str) -> KartuKu
     }
 }
 
-async fn kartu_list(courses: &[Course]) -> laravel::Result<Vec<KartuKursusHalaman>> {
+async fn kartu_list(courses: &[Course], penyimpan: &dyn Penyimpan) -> laravel::Result<Vec<KartuKursusHalaman>> {
     let names = peta_nama_kategori(courses).await?;
     let mentors = peta_nama_mentor(courses).await?;
-    Ok(courses
-        .iter()
-        .map(|c| {
-            let name = c
-                .category_id
-                .and_then(|id| names.get(&id))
-                .map(String::as_str)
-                .unwrap_or("-");
-            let mentor = mentors.get(&c.mentor_id).map(String::as_str).unwrap_or("Mentor");
-            kartu_dto(c, name, mentor)
-        })
-        .collect())
+    let mut hasil = Vec::with_capacity(courses.len());
+    for c in courses {
+        let name = c
+            .category_id
+            .and_then(|id| names.get(&id))
+            .map(String::as_str)
+            .unwrap_or("-");
+        let mentor = mentors.get(&c.mentor_id).map(String::as_str).unwrap_or("Mentor");
+        let thumbnail_url = tautan_media(penyimpan, &c.thumbnail_key).await;
+        hasil.push(kartu_dto(c, name, mentor, thumbnail_url));
+    }
+    Ok(hasil)
 }
 
 #[derive(Serialize)]
@@ -295,7 +305,9 @@ pub struct DetailPublikHalaman {
     pub learnings: Vec<String>,
     pub requirements: Vec<String>,
     pub thumbnail_key: String,
+    pub thumbnail_url: Option<String>,
     pub promo_video_key: String,
+    pub promo_video_url: Option<String>,
     pub students_count: i64,
     pub rating_avg: f64,
     pub rating_count: i64,
@@ -335,7 +347,9 @@ pub struct KursusBuilderHalaman {
     pub learnings: Vec<String>,
     pub requirements: Vec<String>,
     pub thumbnail_key: String,
+    pub thumbnail_url: Option<String>,
     pub promo_video_key: String,
+    pub promo_video_url: Option<String>,
     pub featured: bool,
     pub students_count: i64,
     pub rating_count: i64,
@@ -458,7 +472,7 @@ async fn ulasan_kursus(course_id: u64) -> Vec<UlasanHalaman> {
 // Publik
 // ---------------------------------------------------------------------------
 
-pub async fn kursus_detail(Params(slug): Params<String>) -> laravel::Result<Page> {
+pub async fn kursus_detail(penyimpan: Inject<dyn Penyimpan>, Params(slug): Params<String>) -> laravel::Result<Page> {
     let course = actions::ambil_kursus_publik(&slug)
         .await
         .map_err(ke_galat_framework)?
@@ -486,7 +500,9 @@ pub async fn kursus_detail(Params(slug): Params<String>) -> laravel::Result<Page
         learnings: course.learnings.0.clone(),
         requirements: course.requirements.0.clone(),
         thumbnail_key: course.thumbnail_key.clone(),
+        thumbnail_url: tautan_media(&*penyimpan, &course.thumbnail_key).await,
         promo_video_key: course.promo_video_key.clone(),
+        promo_video_url: tautan_media(&*penyimpan, &course.promo_video_key).await,
         students_count: course.students_count,
         rating_avg: course.rating_avg,
         rating_count: course.rating_count,
@@ -543,7 +559,7 @@ pub async fn bootcamp() -> laravel::Result<Page> {
 /// kategori, dan artikel — semua data dari actions katalog sendiri
 /// (tanpa lintas modul). Statistik hanya yang murah: total kursus terbit
 /// diambil dari total query terbaru, jumlah kategori dari daftar kategori.
-pub async fn beranda() -> laravel::Result<Page> {
+pub async fn beranda(penyimpan: Inject<dyn Penyimpan>) -> laravel::Result<Page> {
     // Unggulan: kursus featured; bila belum ada, fallback terpopuler.
     let unggulan = actions::daftar_kursus_publik(&actions::SaringanKursusPublik {
         featured: Some(true),
@@ -589,8 +605,8 @@ pub async fn beranda() -> laravel::Result<Page> {
     Ok(inertia::render(
         "Public/Home",
         props! {
-            featured => kartu_list(unggulan_rows).await?,
-            terbaru => kartu_list(terbaru.items()).await?,
+            featured => kartu_list(unggulan_rows, &*penyimpan).await?,
+            terbaru => kartu_list(terbaru.items(), &*penyimpan).await?,
             categories => kategori.iter().map(kategori_dto).collect::<Vec<_>>(),
             articles => artikel.items().iter().map(|a| artikel_dto(a, true)).collect::<Vec<_>>(),
             stats,
@@ -602,7 +618,7 @@ pub async fn beranda() -> laravel::Result<Page> {
 // Mentor: dashboard, daftar, builder, kupon
 // ---------------------------------------------------------------------------
 
-pub async fn mentor_dashboard(user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn mentor_dashboard(user: Authenticated<User>, penyimpan: Inject<dyn Penyimpan>) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
     let pelaku = pelaku_peran(&me);
@@ -634,12 +650,16 @@ pub async fn mentor_dashboard(user: Authenticated<User>) -> laravel::Result<Page
         "Mentor/Dashboard",
         props! {
             stats,
-            courses => kartu_list(rows).await?,
+            courses => kartu_list(rows, &*penyimpan).await?,
         },
     ))
 }
 
-pub async fn mentor_kursus(user: Authenticated<User>, Query(saringan): Query<SaringanMentor>) -> laravel::Result<Page> {
+pub async fn mentor_kursus(
+    user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
+    Query(saringan): Query<SaringanMentor>,
+) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
     let page = actions::daftar_kursus_milik(
@@ -653,7 +673,7 @@ pub async fn mentor_kursus(user: Authenticated<User>, Query(saringan): Query<Sar
     Ok(inertia::render(
         "Mentor/Kursus",
         props! {
-            courses => kartu_list(page.items()).await?,
+            courses => kartu_list(page.items(), &*penyimpan).await?,
             total => page.total(),
             categories => kategori.iter().map(kategori_dto).collect::<Vec<_>>(),
             filters => json!({ "status": saringan.status.clone() }),
@@ -661,7 +681,11 @@ pub async fn mentor_kursus(user: Authenticated<User>, Query(saringan): Query<Sar
     ))
 }
 
-pub async fn mentor_builder(user: Authenticated<User>, Params(course_id): Params<u64>) -> laravel::Result<Page> {
+pub async fn mentor_builder(
+    user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
+    Params(course_id): Params<u64>,
+) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
     let pelaku = pelaku_peran(&me);
@@ -726,7 +750,9 @@ pub async fn mentor_builder(user: Authenticated<User>, Params(course_id): Params
         learnings: course.learnings.0.clone(),
         requirements: course.requirements.0.clone(),
         thumbnail_key: course.thumbnail_key.clone(),
+        thumbnail_url: tautan_media(&*penyimpan, &course.thumbnail_key).await,
         promo_video_key: course.promo_video_key.clone(),
+        promo_video_url: tautan_media(&*penyimpan, &course.promo_video_key).await,
         featured: course.featured,
         students_count: course.students_count,
         rating_count: course.rating_count,
@@ -818,7 +844,11 @@ pub async fn mentor_kupon(user: Authenticated<User>) -> laravel::Result<Page> {
 // Admin: moderasi kursus, kategori, artikel
 // ---------------------------------------------------------------------------
 
-pub async fn admin_kursus(user: Authenticated<User>, Query(saringan): Query<SaringanAdmin>) -> laravel::Result<Page> {
+pub async fn admin_kursus(
+    user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
+    Query(saringan): Query<SaringanAdmin>,
+) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     admin_saja(&me)?;
     let page = actions::daftar_kursus_admin(&actions::SaringanKursusAdmin {
@@ -832,7 +862,7 @@ pub async fn admin_kursus(user: Authenticated<User>, Query(saringan): Query<Sari
     Ok(inertia::render(
         "Admin/KursusModerasi",
         props! {
-            courses => kartu_list(page.items()).await?,
+            courses => kartu_list(page.items(), &*penyimpan).await?,
             total => page.total(),
             filters => json!({ "status": saringan.status.clone(), "q": saringan.q.clone().unwrap_or_default() }),
         },
