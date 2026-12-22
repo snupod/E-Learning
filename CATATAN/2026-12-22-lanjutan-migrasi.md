@@ -98,6 +98,27 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
 
 ## Terblokir / lanjutan
 
+- **Paritas UI lanjutan (23 Des 2026, dua agen paralel):**
+  - `ui-publik` (commit `eb300d5`): logo lama (`public/logo.png`,
+    `favicon.png`) dipakai di Header/Footer, AuthLayout memakai Footer,
+    halaman auth/publik disamakan (query `next`, label lama, hapus "Ingat
+    saya" yang bukan dari lama), Catalog mengikuti URL, CourseDetail
+    menambah kotak progres EKG, polling pembayaran pending 5 detik, ulasan
+    sendiri (perbarui/hapus). Header tanpa kolom pencarian tambahan.
+  - `ui-panel2` (commit `ca47739`): toolbar editor artikel lengkap + unggah
+    gambar (presign `image` → PUT → `/api/media/raw/image/<file>`) dan unggah
+    sampul, helper bersama `lib/unggah.ts` + `ui/unggah-media.tsx`, badge
+    pertanyaan belum dijawab di sidebar (polling 30 detik), unggah media di
+    KursusBuilder/Mentor Kursus, konfirmasi & toast di halaman admin, DataTable
+    di dashboard admin, navigasi materi Learn, polling sertifikat processing.
+  - **Diperbaiki setelah merge:** `SsoCallback` mengarah ke `/ai` yang sudah
+    dihapus → sekarang ke panel sesuai peran.
+  - Verifikasi pasca-merge: npm typecheck/lint/build hijau; test web Rust
+    (katalog 5, belajar 6, pengaturan 3, identitas 5, guard 2) lulus.
+  - Belum: pratinjau artikel draf, filter status dashboard admin, agregat
+    pendapatan penuh, halaman Harga AI (modul AI sudah dihapus), beberapa
+    detail Mentor Tanya Jawab/Ulasan dan Learn yang butuh props backend.
+
 - **Modul AI dihapus (keputusan pemilik, `0e584a1`):** seluruh modul `ai`,
   kontrak kernel `PemenuhOrderAi` + adaptor, integrasi checkout/fulfillment
   order AI dan model `AiOrder` di pembayaran, config `Ai`, 9 migrasi pembuat

@@ -44,17 +44,15 @@ export function DashboardSidebar({
                         <Link
                             href="/"
                             aria-label="Arjuna Insight"
-                            className="grid h-8 w-8 place-items-center rounded-xl bg-[#192335] font-mono text-[11px] font-bold text-white"
+                            className="grid h-8 w-8 place-items-center rounded-xl"
                         >
-                            AI
+                            <img src="/logo.png" alt="" className="h-8 w-8 rounded-xl object-contain" />
                         </Link>
                     </div>
                 ) : (
                     <div className="flex h-16 shrink-0 items-center border-b border-[#e6e3f1] px-4">
                         <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5">
-                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#192335] font-mono text-xs font-bold text-white">
-                                AI
-                            </span>
+                            <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-xl object-contain" />
                             <span className="truncate text-[15px] font-extrabold tracking-tight">
                                 Arjuna{' '}
                                 <span className="bg-gradient-to-r from-[#2443c8] to-[#7c2e9d] bg-clip-text text-transparent">
