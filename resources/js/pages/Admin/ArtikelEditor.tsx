@@ -4,12 +4,15 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import { ArrowLeft, ExternalLink, Save } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
+import { UnggahMedia } from '../../components/ui/unggah-media';
+import { toast } from '../../lib/toast';
+import { unggahBerkas, urlMedia } from '../../lib/unggah';
 import { cn, slugify } from '../../lib/utils';
 import type { ArticleSummary } from '../Public/Blog';
 
@@ -56,9 +59,8 @@ const KONFIG_SANITASI = {
 
 /**
  * Port AdminArticleEditor lama ke props Inertia + tiptap.
- * Deviasi dari RichEditor lama: @tiptap/react + starter-kit + image
- * (link/underline ikut starter-kit v3), gambar via URL (presign milik modul
- * media) — bukan unggah berkas seperti lama.
+ * Toolbar dan unggah gambar mengikuti RichEditor lama (gambar lewat presign
+ * modul media, disisipkan sebagai `/api/media/raw/image/<file>`).
  */
 
 interface ArtikelEditorProps {
@@ -153,13 +155,24 @@ export default function ArtikelEditor({ article }: ArtikelEditorProps) {
                                 )}
                             </div>
                             <div>
-                                <Label htmlFor="a-cover">URL Gambar Sampul (opsional)</Label>
+                                <Label htmlFor="a-cover">Gambar Sampul (opsional)</Label>
                                 <Input
                                     id="a-cover"
                                     value={form.data.cover_url}
                                     onChange={(e) => form.setData('cover_url', e.target.value)}
                                     placeholder="https://… atau kunci media"
                                 />
+                                <div className="mt-2">
+                                    <UnggahMedia
+                                        label="Unggah gambar sampul"
+                                        accept="image/jpeg,image/png,image/webp,image/gif"
+                                        value={form.data.cover_url}
+                                        onChange={(value) => form.setData('cover_url', value ? urlMedia(value) : '')}
+                                        unggah={(file) => unggahBerkas('image', file)}
+                                        hint="JPG/PNG/WEBP/GIF · maks 5 MB"
+                                        pratinjau={false}
+                                    />
+                                </div>
                                 {form.errors.cover_url && (
                                     <p className="mt-1 text-xs text-rose-600">{form.errors.cover_url}</p>
                                 )}
@@ -259,10 +272,13 @@ function ToolBtn({ onClick, active, disabled, title, children }: ToolBtnProps) {
 
 const DIVIDER = <span aria-hidden className="mx-1 h-5 w-px bg-[#d4dced]" />;
 
-/** Editor tiptap ringkas: starter-kit (termasuk link/underline) + image (URL), seperti RichEditor lama minus unggah berkas. */
+/** Editor tiptap ringkas: starter-kit (termasuk link/underline) + image, dengan unggah gambar lewat API media seperti RichEditor lama. */
 function RichEditorLite({ value, onChange }: { value: string; onChange: (html: string) => void }) {
     const [, setTick] = useState(0);
     const [sourceMode, setSourceMode] = useState(false);
+    const [sibuk, setSibuk] = useState(false);
+    const [galat, setGalat] = useState<string | null>(null);
+    const imgInput = useRef<HTMLInputElement | null>(null);
 
     const editor: Editor | null = useEditor({
         extensions: [
@@ -300,14 +316,30 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
         chain().setLink({ href: url.trim() }).run();
     };
 
-    const insertImage = () => {
-        const url = window.prompt('Alamat gambar (https://…):', 'https://');
-        if (url && url.trim() !== 'https://') chain().setImage({ src: url.trim() }).run();
+    const unggahGambar = async (file: File) => {
+        setSibuk(true);
+        setGalat(null);
+        try {
+            const key = await unggahBerkas('image', file);
+            chain()
+                .setImage({ src: urlMedia(key), alt: file.name })
+                .run();
+        } catch (error) {
+            const pesan = error instanceof Error ? error.message : 'Gagal mengunggah gambar.';
+            setGalat(pesan);
+            toast.error(pesan);
+        } finally {
+            setSibuk(false);
+            if (imgInput.current) imgInput.current.value = '';
+        }
     };
 
     return (
         <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[#e6e3f1] bg-[#ebeffa]/60 p-1">
+            <fieldset
+                disabled={sibuk}
+                className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[#e6e3f1] bg-[#ebeffa]/60 p-1"
+            >
                 <ToolBtn onClick={() => chain().toggleBold().run()} active={editor.isActive('bold')} title="Tebal">
                     <b>B</b>
                 </ToolBtn>
@@ -372,9 +404,19 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
                 <ToolBtn onClick={setLink} active={editor.isActive('link')} title="Tautan">
                     🔗
                 </ToolBtn>
-                <ToolBtn onClick={insertImage} title="Sisipkan gambar dari URL">
-                    🖼️
+                <ToolBtn onClick={() => imgInput.current?.click()} title="Unggah gambar">
+                    {sibuk ? '…' : '🖼️'}
                 </ToolBtn>
+                <input
+                    ref={imgInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void unggahGambar(file);
+                    }}
+                />
                 {DIVIDER}
                 <ToolBtn onClick={() => chain().undo().run()} disabled={!editor.can().undo()} title="Urungkan">
                     ↶
@@ -390,6 +432,14 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
                 >
                     HTML
                 </ToolBtn>
+            </fieldset>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[10px] text-[#556475]">GAMBAR: JPG/PNG/WEBP/GIF · MAKS 5 MB</p>
+                {galat && (
+                    <p role="alert" className="font-mono text-[10px] font-bold text-rose-600">
+                        {galat}
+                    </p>
+                )}
             </div>
             {sourceMode ? (
                 <textarea

@@ -1,5 +1,7 @@
 import { Link } from '@inertiajs/react';
 
+import { DataTable } from '../../components/ui/data-table';
+import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah } from '../../lib/utils';
 
 /**
@@ -109,59 +111,81 @@ export default function Dashboard({ stats, pendaftar, kursus }: Props) {
                 )}
             </section>
 
-            <section className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
-                <div className="flex items-center justify-between border-b border-[#e6e3f1] px-6 py-4">
-                    <h2 className="font-extrabold text-[#192335]">Daftar Kursus</h2>
-                    <Link href="/admin/kursus" className="text-sm font-semibold text-[#2f57ef] hover:underline">
-                        Kelola semua
-                    </Link>
-                </div>
-                <table className="w-full min-w-[760px] text-left text-sm">
-                    <thead>
-                        <tr className="border-b border-[#e6e3f1] font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">
-                            <th className="px-6 py-3 font-bold">Kursus</th>
-                            <th className="px-6 py-3 font-bold">Mentor</th>
-                            <th className="px-6 py-3 font-bold">Kategori</th>
-                            <th className="px-6 py-3 text-right font-bold">Harga</th>
-                            <th className="px-6 py-3 text-right font-bold">Pendaftar</th>
-                            <th className="px-6 py-3 font-bold">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e6e3f1]">
-                        {kursus.length === 0 ? (
-                            <tr>
-                                <td colSpan={6} className="px-6 py-10 text-center text-[#556475]">
-                                    Belum ada kursus terbit.
-                                </td>
-                            </tr>
-                        ) : (
-                            kursus.map((c) => (
-                                <tr key={c.id}>
-                                    <td className="px-6 py-3">
-                                        <Link
-                                            href={`/courses/${c.slug}`}
-                                            className="block max-w-72 truncate font-semibold hover:text-[#2f57ef]"
-                                        >
-                                            {c.title}
-                                        </Link>
-                                        <span className="font-mono text-[10px] text-[#556475]">/{c.slug}</span>
-                                    </td>
-                                    <td className="px-6 py-3">{c.mentorName}</td>
-                                    <td className="px-6 py-3">{c.categoryName}</td>
-                                    <td className="px-6 py-3 text-right font-mono">
-                                        {c.isFree ? 'Gratis' : formatRupiah(c.price)}
-                                    </td>
-                                    <td className="px-6 py-3 text-right font-mono font-bold">{c.studentsCount}</td>
-                                    <td className="px-6 py-3">
-                                        <span className="inline-flex rounded-full bg-[#eef2ff] px-2.5 py-1 text-[11px] font-semibold text-[#2f57ef]">
-                                            {LABEL_STATUS[c.status] ?? c.status}
-                                        </span>
-                                    </td>
-                                </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+            <section className="mt-6">
+                <DataTable
+                    title="Daftar Kursus"
+                    headerExtra={`${kursus.length} kursus terbit`}
+                    headerActions={
+                        <Link href="/admin/kursus" className="text-sm font-semibold text-[#2f57ef] hover:underline">
+                            Kelola semua
+                        </Link>
+                    }
+                    columns={[
+                        {
+                            key: 'kursus',
+                            header: 'Kursus',
+                            sortValue: (c: KursusAdmin) => c.title,
+                            searchValue: (c: KursusAdmin) => `${c.title} ${c.slug} ${c.mentorName} ${c.categoryName}`,
+                            render: (c: KursusAdmin) => (
+                                <>
+                                    <Link
+                                        href={`/courses/${c.slug}`}
+                                        className="block max-w-72 truncate font-semibold hover:text-[#2f57ef]"
+                                    >
+                                        {c.title}
+                                    </Link>
+                                    <span className="font-mono text-[10px] text-[#556475]">/{c.slug}</span>
+                                </>
+                            ),
+                        },
+                        {
+                            key: 'mentor',
+                            header: 'Mentor',
+                            sortValue: (c: KursusAdmin) => c.mentorName,
+                            render: (c: KursusAdmin) => c.mentorName,
+                        },
+                        {
+                            key: 'kategori',
+                            header: 'Kategori',
+                            sortValue: (c: KursusAdmin) => c.categoryName,
+                            render: (c: KursusAdmin) => c.categoryName,
+                        },
+                        {
+                            key: 'harga',
+                            header: 'Harga',
+                            headerClassName: 'text-right',
+                            cellClassName: 'text-right',
+                            sortValue: (c: KursusAdmin) => (c.isFree ? 0 : c.price),
+                            render: (c: KursusAdmin) => (
+                                <span className="font-mono">{c.isFree ? 'Gratis' : formatRupiah(c.price)}</span>
+                            ),
+                        },
+                        {
+                            key: 'pendaftar',
+                            header: 'Pendaftar',
+                            headerClassName: 'text-right',
+                            cellClassName: 'text-right',
+                            sortValue: (c: KursusAdmin) => c.studentsCount,
+                            render: (c: KursusAdmin) => <span className="font-mono font-bold">{c.studentsCount}</span>,
+                        },
+                        {
+                            key: 'status',
+                            header: 'Status',
+                            sortValue: (c: KursusAdmin) => c.status,
+                            render: (c: KursusAdmin) => (
+                                <Stamp tone={statusTone(c.status)}>{LABEL_STATUS[c.status] ?? c.status}</Stamp>
+                            ),
+                        },
+                    ]}
+                    rows={kursus}
+                    rowKey={(c) => String(c.id)}
+                    minW="min-w-[860px]"
+                    searchable
+                    searchPlaceholder="Cari kursus…"
+                    sortable
+                    paginated
+                    emptyMessage="Belum ada kursus terbit."
+                />
             </section>
         </main>
     );

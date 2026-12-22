@@ -37,6 +37,8 @@ export interface PanelNavItem {
     match?: string[];
     /** Nama grup; item berurutan dengan grup sama disatukan di sidebar. */
     group?: string;
+    /** Sumber angka badge di sidebar; diisi komponen dari data yang tersedia. */
+    badgeSumber?: 'pertanyaan-belum-dijawab';
 }
 
 export interface PanelNav {
@@ -67,6 +69,7 @@ const MENTOR: PanelNavItem[] = [
         href: '/mentor/tanya-jawab',
         icon: MessageCircleQuestionMark,
         group: 'Interaksi',
+        badgeSumber: 'pertanyaan-belum-dijawab',
     },
     { key: 'ulasan', label: 'Ulasan', href: '/mentor/ulasan', icon: Star, group: 'Interaksi' },
     { key: 'peserta', label: 'Peserta', href: '/mentor/peserta', icon: Users, group: 'Interaksi' },

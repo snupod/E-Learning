@@ -1,4 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
+import { Archive, ArchiveRestore } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/button';
@@ -8,6 +9,9 @@ import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
+import { UnggahMedia } from '../../components/ui/unggah-media';
+import { selesaikanThumbnail, unggahBerkas } from '../../lib/unggah';
+import { toast } from '../../lib/toast';
 import { cn, formatRupiah } from '../../lib/utils';
 
 /**
@@ -104,6 +108,31 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
         form.post('/mentor/courses');
     };
 
+    const duplikat = (c: KartuKursus) => {
+        void confirmDialog({
+            title: 'Duplikat kursus?',
+            message: `Duplikat kursus "${c.title}" menjadi draf baru (termasuk kurikulum dan tugas)?`,
+            confirmText: 'Ya, Duplikat',
+        }).then((ok) => {
+            if (ok)
+                router.post(
+                    `/mentor/courses/${c.id}/duplicate`,
+                    {},
+                    { onSuccess: () => toast.success('Kursus diduplikasi sebagai draf baru.') },
+                );
+        });
+    };
+
+    const arsip = (c: KartuKursus) => {
+        void confirmDialog({
+            title: 'Arsipkan kursus ini?',
+            message: 'Kursus disembunyikan dari katalog. Siswa yang sudah terdaftar tetap dapat mengakses.',
+            confirmText: 'Arsipkan',
+        }).then((ok) => {
+            if (ok) router.post(`/mentor/courses/${c.id}/archive`, {}, { preserveScroll: true });
+        });
+    };
+
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,10 +212,36 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                                                 size="sm"
                                                 variant="ghost"
                                                 className="text-xs"
-                                                onClick={() => router.post(`/mentor/courses/${c.id}/duplicate`)}
+                                                onClick={() => duplikat(c)}
                                             >
                                                 Duplikat
                                             </Button>
+                                            {c.status === 'archived' ? (
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="text-xs"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            `/mentor/courses/${c.id}/unarchive`,
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    <ArchiveRestore className="size-3.5" /> Batal Arsip
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="text-xs"
+                                                    disabled={c.status === 'pending_review'}
+                                                    onClick={() => arsip(c)}
+                                                >
+                                                    <Archive className="size-3.5" /> Arsip
+                                                </Button>
+                                            )}
                                             <Button
                                                 size="sm"
                                                 variant="ghost"
@@ -294,16 +349,25 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                             placeholder="Contoh: Tidak ada prasyarat khusus"
                         />
                     </Field>
-                    <Field label="Kunci thumbnail (opsional)">
-                        <Input
+                    <Field label="Thumbnail (opsional)" error={form.errors.thumbnail_key}>
+                        <UnggahMedia
+                            label="Unggah thumbnail"
+                            accept="image/jpeg,image/png,image/webp"
                             value={form.data.thumbnail_key}
-                            onChange={(e) => form.setData('thumbnail_key', e.target.value)}
+                            onChange={(value) => form.setData('thumbnail_key', value)}
+                            unggah={async (file) => selesaikanThumbnail(await unggahBerkas('thumbnail', file))}
+                            hint="JPG/PNG/WEBP · maks 5 MB"
                         />
                     </Field>
-                    <Field label="Kunci video promo (opsional)">
-                        <Input
+                    <Field label="Video promo (opsional)" error={form.errors.promo_video_key}>
+                        <UnggahMedia
+                            label="Unggah video promo"
+                            accept="video/mp4,video/webm,video/quicktime"
                             value={form.data.promo_video_key}
-                            onChange={(e) => form.setData('promo_video_key', e.target.value)}
+                            onChange={(value) => form.setData('promo_video_key', value)}
+                            unggah={(file) => unggahBerkas('video', file)}
+                            hint="MP4/WEBM/MOV · maks 600 MB"
+                            pratinjau={false}
                         />
                     </Field>
                 </div>

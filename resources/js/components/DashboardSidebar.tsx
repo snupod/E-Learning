@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { ChevronRight, ChevronsUpDown, PanelLeft } from 'lucide-react';
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
 import type { PanelNavItem } from '../lib/panel-nav';
 import { togglePanelSidebar, usePanelSidebarCollapsed } from '../lib/panel-sidebar';
@@ -27,6 +27,8 @@ export function DashboardSidebar({
     const { props } = usePage<PageProps>();
     const user = props.auth.user;
     const collapsed = usePanelSidebarCollapsed();
+    const butuhBadge = items.some((item) => item.badgeSumber === 'pertanyaan-belum-dijawab');
+    const jumlahBelumDijawab = useJumlahBelumDijawab(butuhBadge);
 
     return (
         <>
@@ -68,6 +70,7 @@ export function DashboardSidebar({
                         const prev = items[i - 1];
                         const showHeader = Boolean(item.group) && item.group !== prev?.group;
                         const active = activeKey === item.key;
+                        const badge = item.badgeSumber === 'pertanyaan-belum-dijawab' ? jumlahBelumDijawab : null;
                         return (
                             <Fragment key={item.key}>
                                 {showHeader && (
@@ -105,6 +108,11 @@ export function DashboardSidebar({
                                     {!collapsed && (
                                         <>
                                             <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+                                            {badge != null && badge > 0 && (
+                                                <span className="rounded-full bg-[#2f57ef] px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold text-white">
+                                                    {badge}
+                                                </span>
+                                            )}
                                             <ChevronRight
                                                 aria-hidden
                                                 className={cn(
@@ -134,6 +142,7 @@ export function DashboardSidebar({
                 <nav aria-label={caption} className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain">
                     {items.map((item) => {
                         const active = activeKey === item.key;
+                        const badge = item.badgeSumber === 'pertanyaan-belum-dijawab' ? jumlahBelumDijawab : null;
                         return (
                             <Link
                                 key={item.key}
@@ -146,6 +155,11 @@ export function DashboardSidebar({
                             >
                                 <item.icon aria-hidden className="size-4 shrink-0 opacity-80" />
                                 {item.label}
+                                {badge != null && badge > 0 && (
+                                    <span className="inline-block rounded-full bg-[#2f57ef] px-1.5 py-0.5 text-[10px] leading-none font-bold text-white">
+                                        {badge}
+                                    </span>
+                                )}
                             </Link>
                         );
                     })}
@@ -247,4 +261,37 @@ function SidebarUserMenu({ user, collapsed }: { user: AuthUser; collapsed: boole
             }
         />
     );
+}
+
+/**
+ * Jumlah pertanyaan mentor yang belum dijawab untuk badge sidebar, dari API
+ * sosial yang sudah ada (polling 30 detik seperti panel lama). `null` selama
+ * belum termuat atau saat fitur tidak dibutuhkan.
+ */
+function useJumlahBelumDijawab(aktif: boolean): number | null {
+    const [jumlah, setJumlah] = useState<number | null>(null);
+    useEffect(() => {
+        if (!aktif) return;
+        let hidup = true;
+        const muat = async () => {
+            try {
+                const res = await fetch('/api/discussions/mentor/unanswered-count', {
+                    credentials: 'include',
+                    headers: { Accept: 'application/json' },
+                });
+                if (!res.ok) return;
+                const data = (await res.json()) as { count?: number };
+                if (hidup && typeof data.count === 'number') setJumlah(data.count);
+            } catch {
+                // Biarkan angka lama; server mungkin sedang tidak tersedia.
+            }
+        };
+        void muat();
+        const timer = window.setInterval(() => void muat(), 30_000);
+        return () => {
+            hidup = false;
+            window.clearInterval(timer);
+        };
+    }, [aktif]);
+    return jumlah;
 }

@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
 
 interface Ulasan {
@@ -46,11 +47,14 @@ function FormulirBalasan({ ulasanId, selesai }: { ulasanId: number; selesai: () 
                 <Button
                     size="sm"
                     className="text-xs"
-                    disabled={form.processing || form.data.reply.trim().length < 1}
+                    disabled={form.processing || form.data.reply.trim().length < 2}
                     onClick={() =>
                         form.post(`/mentor/ulasan/${ulasanId}/balas`, {
                             preserveScroll: true,
-                            onSuccess: selesai,
+                            onSuccess: () => {
+                                toast.success('Balasan terkirim.');
+                                selesai();
+                            },
                         })
                     }
                 >

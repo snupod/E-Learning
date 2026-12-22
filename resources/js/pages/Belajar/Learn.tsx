@@ -4,6 +4,7 @@ import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, P
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { unggahBerkas } from '../../lib/unggah';
 import { formatTanggal, formatDuration } from '../../lib/utils';
 
 const KONFIG_SANITASI = {
@@ -301,29 +302,6 @@ function BagianCatatan({
 // Tugas (termasuk alur lampiran browser lama: presign → PUT → kumpul)
 // ---------------------------------------------------------------------------
 
-async function unggahLampiran(file: File): Promise<{ key: string; url: string }> {
-    const res = await fetch('/api/media/presign-upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-            kind: 'attachment',
-            filename: file.name,
-            content_type: file.type || 'application/octet-stream',
-            size: file.size,
-        }),
-    });
-    if (!res.ok) throw new Error(`Presign gagal (${res.status})`);
-    const presign = (await res.json()) as { key: string; url: string };
-    const put = await fetch(presign.url, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type || 'application/octet-stream' },
-        body: file,
-    });
-    if (!put.ok) throw new Error(`Unggah gagal (${put.status})`);
-    return presign;
-}
-
 function KartuTugas({ tugas }: { tugas: Tugas }) {
     const isMcq = tugas.assignment_type === 'mcq';
     const [jawaban, setJawaban] = useState<(number | number[])[]>(() =>
@@ -346,8 +324,8 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
         setMengunggah(true);
         setGalatUnggah(null);
         try {
-            const presign = await unggahLampiran(file);
-            setFileKey(presign.key);
+            const key = await unggahBerkas('attachment', file);
+            setFileKey(key);
             setFileName(file.name);
         } catch {
             setGalatUnggah('Gagal mengunggah lampiran. Coba lagi.');
@@ -757,6 +735,12 @@ function Learn({
         router.get(`/belajar/${course.id}`, { lecture: id }, { preserveScroll: true });
     };
 
+    // Urutan materi datar (bab lalu sub-bab) untuk tombol Sebelumnya/Berikutnya.
+    const urutan = curriculum.flatMap((bab) => [...bab.items, ...bab.subsections.flatMap((sub) => sub.items)]);
+    const indeks = lecture ? urutan.findIndex((item) => item.id === lecture.id) : -1;
+    const sebelumnya = indeks > 0 ? urutan[indeks - 1] : null;
+    const berikutnya = indeks >= 0 && indeks < urutan.length - 1 ? urutan[indeks + 1] : null;
+
     const barisItem = (item: ItemRingkas) => (
         <button
             key={item.id}
@@ -969,18 +953,43 @@ function Learn({
                             </div>
 
                             {lecture.lecture_type !== 'quiz' && lecture.lecture_type !== 'discussion' && (
-                                <div className="mt-6">
-                                    <Button
-                                        size="sm"
-                                        disabled={selesaiForm.processing}
-                                        onClick={() =>
-                                            selesaiForm.post(`/belajar/${course.id}/lectures/${lecture.id}/selesai`, {
-                                                preserveScroll: true,
-                                            })
-                                        }
-                                    >
-                                        {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
-                                    </Button>
+                                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#e6e3f1] pt-4">
+                                    <div>
+                                        {sebelumnya && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="text-xs"
+                                                onClick={() => buka(sebelumnya.id)}
+                                            >
+                                                ← {sebelumnya.title.slice(0, 24)}
+                                            </Button>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            size="sm"
+                                            disabled={selesaiForm.processing}
+                                            onClick={() =>
+                                                selesaiForm.post(
+                                                    `/belajar/${course.id}/lectures/${lecture.id}/selesai`,
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
+                                        </Button>
+                                        {berikutnya && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="text-xs"
+                                                onClick={() => buka(berikutnya.id)}
+                                            >
+                                                {berikutnya.title.slice(0, 24)} →
+                                            </Button>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>
