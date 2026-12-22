@@ -67,9 +67,8 @@ Peta modul LMS (urutan arah dependensi, dari paling dasar):
 4. `belajar` — enrollments, lecture_progress, assignments, assignment_submissions, notes, certificates
 5. `sosial` — discussions, discussion_replies, reviews, announcements, notifications
 6. `media` — S3/MinIO presign, playback, thumbnail (tabel metadata media)
-7. `pembayaran` — payments, invoices, payouts, ai_orders
-8. `ai` — ai_sessions, ai_messages, relay ke layanan AI eksternal
-9. `pencarian` — Elasticsearch + fallback SQL
+7. `pembayaran` — payments, invoices, payouts
+8. `pencarian` — Elasticsearch + fallback SQL
 
 ## Skema dan pemuatan data
 
