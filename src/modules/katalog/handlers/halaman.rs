@@ -542,12 +542,38 @@ pub async fn artikel_index(Query(saringan): Query<LimitQuery>) -> laravel::Resul
     ))
 }
 
-pub async fn artikel_show(Params(slug): Params<String>) -> laravel::Result<Page> {
-    let article = actions::ambil_artikel_publik(&slug).await.map_err(ke_galat_framework)?;
+#[laravel::query]
+pub struct PratinjauArtikelQuery {
+    /// `?preview=1` membuka artikel apa pun (termasuk draf) untuk admin.
+    pub preview: Option<String>,
+}
+
+/// GET /artikel/{slug} — publik hanya untuk artikel terbit. Dengan
+/// `?preview=1` dan sesi admin, artikel status apa pun boleh tampil;
+/// pengguna lain tetap diperlakukan seperti publik (draf tetap 404).
+pub async fn artikel_show(
+    Params(slug): Params<String>,
+    Query(query): Query<PratinjauArtikelQuery>,
+    request: Request,
+) -> laravel::Result<Page> {
+    let pratinjau = if query.preview.as_deref() == Some("1") {
+        let user: Option<User> = request.user().await?;
+        user.is_some_and(|u| u.role == Role::Admin)
+    } else {
+        false
+    };
+    let article = if pratinjau {
+        actions::ambil_artikel_berdasarkan_slug(&slug)
+            .await
+            .map_err(ke_galat_framework)?
+    } else {
+        actions::ambil_artikel_publik(&slug).await.map_err(ke_galat_framework)?
+    };
     Ok(inertia::render(
         "Public/BlogPost",
         props! {
             article => artikel_dto(&article, false),
+            preview => pratinjau,
         },
     ))
 }

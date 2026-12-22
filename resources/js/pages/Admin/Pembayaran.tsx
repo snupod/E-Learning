@@ -36,6 +36,8 @@ interface Props {
     q: string | null;
     page: number;
     limit: number;
+    /** Agregat seluruh pembayaran lunas (bukan hanya halaman ini). */
+    pendapatan: { total: number; jumlah: number };
 }
 
 const STATUS_OPTIONS = ['', 'pending', 'settlement', 'capture', 'deny', 'cancel', 'expire', 'refund'];
@@ -49,15 +51,13 @@ const STATUS_LABEL: Record<string, string> = {
     refund: 'Dikembalikan',
 };
 
-export default function Pembayaran({ payments, total, status, q, page, limit }: Props) {
+export default function Pembayaran({ payments, total, status, q, page, limit, pendapatan }: Props) {
     const filter = useForm({ status: status ?? '', q: q ?? '' });
     const submitFilter = (event: FormEvent) => {
         event.preventDefault();
         filter.get('/admin/pembayaran', { preserveScroll: true });
     };
 
-    const settledOnPage = payments.filter((p) => p.status === 'settlement');
-    const revenueOnPage = settledOnPage.reduce((sum, p) => sum + (p.gross_amount || 0), 0);
     const hasPrev = page > 1;
     const hasNext = page * limit < total;
 
@@ -67,7 +67,7 @@ export default function Pembayaran({ payments, total, status, q, page, limit }: 
             <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Pembayaran</h1>
                 <p className="mt-1 text-sm text-[#556475]">
-                    Seluruh transaksi kursus. Angka ringkasan di bawah hanya untuk halaman ini.
+                    Seluruh transaksi kursus. Ringkasan pendapatan dihitung dari semua pembayaran lunas.
                 </p>
 
                 <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -79,16 +79,16 @@ export default function Pembayaran({ payments, total, status, q, page, limit }: 
                     </div>
                     <div className="rounded-2xl border border-[#e6e3f1] bg-white px-6 py-5 shadow-sm">
                         <p className="font-mono text-[10px] font-bold tracking-widest text-[#556475] uppercase">
-                            Lunas di halaman ini
+                            Transaksi lunas
                         </p>
-                        <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">{settledOnPage.length}</p>
+                        <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">{pendapatan.jumlah}</p>
                     </div>
                     <div className="rounded-2xl border border-[#e6e3f1] bg-white px-6 py-5 shadow-sm">
                         <p className="font-mono text-[10px] font-bold tracking-widest text-[#556475] uppercase">
-                            Uang masuk di halaman ini
+                            Total pendapatan
                         </p>
                         <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">
-                            {formatRupiah(revenueOnPage)}
+                            {formatRupiah(pendapatan.total)}
                         </p>
                     </div>
                 </div>

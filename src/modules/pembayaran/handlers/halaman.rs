@@ -146,6 +146,8 @@ pub struct AdminPembayaranProps {
     pub q: Option<String>,
     pub page: u64,
     pub limit: u64,
+    /// Agregat seluruh pembayaran lunas (bukan hanya halaman ini).
+    pub pendapatan: actions::AgregatPendapatan,
 }
 
 /// GET /admin/pembayaran (admin ditegakkan di actions): daftar + filter.
@@ -164,6 +166,7 @@ pub async fn admin_pembayaran(
     )
     .await
     .map_err(ke_galat_framework)?;
+    let pendapatan = actions::agregat_pendapatan().await.map_err(ke_galat_framework)?;
     Ok(inertia::render(
         "Admin/Pembayaran",
         AdminPembayaranProps {
@@ -173,6 +176,7 @@ pub async fn admin_pembayaran(
             q: query.q,
             page,
             limit,
+            pendapatan,
         },
     ))
 }

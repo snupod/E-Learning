@@ -459,6 +459,22 @@ pub async fn daftar_pembayaran_admin(
     Ok((info_payment(rows).await?, total))
 }
 
+/// Total pendapatan lunas: nominal bruto dan jumlah transaksi berstatus
+/// settlement. Dihitung sebagai agregat di database (bukan memuat baris),
+/// jadi angkanya mencakup seluruh transaksi, bukan satu halaman.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct AgregatPendapatan {
+    pub total: i64,
+    pub jumlah: u64,
+}
+
+pub async fn agregat_pendapatan() -> Hasil<AgregatPendapatan> {
+    let lunas = || Payment::query().filter(Payment::status.eq(StatusBayar::Settlement.as_str()));
+    let total = lunas().sum(Payment::gross_amount).await.map_err(sistem)?.unwrap_or(0);
+    let jumlah = lunas().count().await.map_err(sistem)?;
+    Ok(AgregatPendapatan { total, jumlah })
+}
+
 fn halaman(page: Option<u64>, limit: Option<u64>) -> (u64, u64) {
     (page.unwrap_or(1).max(1), limit.unwrap_or(20).clamp(1, 100))
 }

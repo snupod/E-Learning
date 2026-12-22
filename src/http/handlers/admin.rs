@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
+use laravel::http::Query;
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
 
@@ -16,10 +17,30 @@ use crate::modules::katalog::actions as katalog_actions;
 use crate::modules::katalog::domain::StatusKursus;
 use crate::modules::pembayaran::actions as pembayaran_actions;
 
+#[laravel::query]
+pub struct DashboardQuery {
+    /// Status kursus tabel dashboard: salah satu `StatusKursus` atau `all`.
+    pub status: Option<String>,
+}
+
+/// Status tabel dashboard dari query: bawaan terbit, `all` = semua status
+/// (kecuali arsip, sama dengan daftar admin tanpa filter), teks asing = terbit.
+fn status_dashboard(teks: Option<&str>) -> Option<StatusKursus> {
+    match teks {
+        None => Some(StatusKursus::Published),
+        Some("all") => None,
+        Some(teks) => Some(StatusKursus::dari_str(teks).unwrap_or(StatusKursus::Published)),
+    }
+}
+
 /// GET /admin (admin) — ringkasan dashboard: jumlah kursus per status, total
-/// pengguna/pendaftar, pendapatan lunas, grafik pendaftar, dan tabel kursus
-/// terbit. Padanan tab Dashboard Admin lama.
-pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Result<Page> {
+/// pengguna/pendaftar, pendapatan lunas (agregat database), grafik pendaftar,
+/// dan tabel kursus yang statusnya dipilih lewat `?status=` (bawaan terbit).
+/// Padanan tab Dashboard Admin lama.
+pub async fn dashboard(
+    Authenticated(me): Authenticated<User>,
+    Query(query): Query<DashboardQuery>,
+) -> laravel::Result<Page> {
     if me.role != Role::Admin {
         return Err(laravel::abort_with(403, "Hanya admin yang dapat melakukan aksi ini"));
     }
@@ -43,6 +64,9 @@ pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Resul
         kursus_per_status.insert(status.as_str().to_owned(), json!(halaman.total()));
     }
 
+    let saring = status_dashboard(query.status.as_deref());
+
+    // Grafik dan total pendaftar tetap seluruh kursus, tidak ikut filter tabel.
     let terbit = katalog_actions::daftar_kursus_admin(&katalog_actions::SaringanKursusAdmin {
         status: Some(StatusKursus::Published),
         q: None,
@@ -51,10 +75,27 @@ pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Resul
     })
     .await
     .map_err(ke_galat_framework)?;
-    let daftar_terbit = terbit.items();
-    let total_pendaftar: i64 = daftar_terbit.iter().map(|c| c.students_count).sum();
+    let semua = katalog_actions::daftar_kursus_admin(&katalog_actions::SaringanKursusAdmin {
+        status: None,
+        q: None,
+        mentor_id: None,
+        limit: 50,
+    })
+    .await
+    .map_err(ke_galat_framework)?;
+    let total_pendaftar: i64 = semua.items().iter().map(|c| c.students_count).sum();
 
-    let mut teratas: Vec<_> = daftar_terbit.iter().collect();
+    let daftar = katalog_actions::daftar_kursus_admin(&katalog_actions::SaringanKursusAdmin {
+        status: saring,
+        q: None,
+        mentor_id: None,
+        limit: 50,
+    })
+    .await
+    .map_err(ke_galat_framework)?;
+    let baris = daftar.items();
+
+    let mut teratas: Vec<_> = terbit.items().iter().collect();
     teratas.sort_by(|a, b| b.students_count.cmp(&a.students_count).then(a.id.cmp(&b.id)));
     teratas.truncate(10);
     let pendaftar: Vec<serde_json::Value> = teratas
@@ -62,24 +103,14 @@ pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Resul
         .map(|c| json!({ "id": c.id, "title": c.title, "studentsCount": c.students_count }))
         .collect();
 
-    // Pendapatan dari pembayaran lunas (maks 100 baris pertama, seperti lama).
-    let pelaku = pembayaran_actions::Pelaku {
-        user_id: me.id,
-        admin: true,
-        mentor: false,
-    };
-    let (pembayaran, _) = pembayaran_actions::daftar_pembayaran_admin(&pelaku, None, None, Some(1), Some(100))
+    // Pendapatan seluruh pembayaran lunas, dijumlah di database.
+    let agregat = pembayaran_actions::agregat_pendapatan()
         .await
         .map_err(ke_galat_framework)?;
-    let pendapatan: i64 = pembayaran
-        .iter()
-        .filter(|p| matches!(p.payment.status.as_str(), "settlement" | "capture" | "success"))
-        .map(|p| p.payment.gross_amount)
-        .sum();
 
-    let mentor_ids: Vec<u64> = daftar_terbit.iter().map(|c| c.mentor_id).collect();
+    let mentor_ids: Vec<u64> = baris.iter().map(|c| c.mentor_id).collect();
     let nama_mentor = identitas_actions::nama_pengguna(&mentor_ids).await?;
-    let kategori_ids: Vec<u64> = daftar_terbit.iter().filter_map(|c| c.category_id).collect();
+    let kategori_ids: Vec<u64> = baris.iter().filter_map(|c| c.category_id).collect();
     let nama_kategori: HashMap<u64, String> = katalog_actions::kategori_berdasarkan_id(&kategori_ids)
         .await
         .map_err(ke_galat_framework)?
@@ -87,7 +118,7 @@ pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Resul
         .map(|k| (k.id, k.name))
         .collect();
 
-    let kursus: Vec<serde_json::Value> = daftar_terbit
+    let kursus: Vec<serde_json::Value> = baris
         .iter()
         .map(|c| {
             json!({
@@ -112,10 +143,12 @@ pub async fn dashboard(Authenticated(me): Authenticated<User>) -> laravel::Resul
                 "courseByStatus": kursus_per_status,
                 "totalUsers": total_pengguna,
                 "totalStudents": total_pendaftar,
-                "revenue": pendapatan,
+                "revenue": agregat.total,
+                "revenueCount": agregat.jumlah,
             }),
             pendaftar,
             kursus,
+            filters => json!({ "status": saring.map(|s| s.as_str()).unwrap_or("all") }),
         },
     ))
 }
