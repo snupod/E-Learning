@@ -78,7 +78,11 @@ export default function Artikel({ articles, total }: ArtikelProps) {
                                         </Button>
                                     </Link>
                                     <a
-                                        href={`/artikel/${a.slug}`}
+                                        href={
+                                            a.status === 'published'
+                                                ? `/artikel/${a.slug}`
+                                                : `/artikel/${a.slug}?preview=1`
+                                        }
                                         target="_blank"
                                         rel="noreferrer"
                                         className="inline-flex h-9 items-center rounded-lg border border-[#d4dced] px-3 text-xs font-semibold hover:border-[#2f57ef] hover:text-[#2f57ef]"
