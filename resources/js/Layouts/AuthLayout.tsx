@@ -1,13 +1,15 @@
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import type { PageProps } from '../types';
 
 /**
- * Layout halaman auth: Header publik + kartu polos di tengah, sama seperti
- * apps/web lama (AuthPage memakai Header lalu ChartCard max-w-md di dalam
- * main max-w-6xl). Banner flash dari shared props tetap ditampilkan.
+ * Layout halaman auth: Header + Footer publik dan kartu polos di tengah,
+ * sama seperti apps/web lama (AuthPage memakai Header lalu ChartCard max-w-md
+ * di dalam main max-w-6xl, dibungkus `Shelled` yang menambah Footer).
+ * Banner flash dari shared props tetap ditampilkan.
  */
 export default function AuthLayout({ children }: { children: ReactNode }) {
     const { props } = usePage<PageProps>();
@@ -41,6 +43,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                     </div>
                 </div>
             </main>
+            <Footer />
         </div>
     );
 }

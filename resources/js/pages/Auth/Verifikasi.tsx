@@ -17,7 +17,7 @@ interface VerifikasiProps {
 export default function Verifikasi({ token, email, expires_at, resend_available_at }: VerifikasiProps) {
     return (
         <>
-            <h1 className="text-2xl font-bold">Verifikasi email</h1>
+            <h1 className="text-2xl font-bold">Verifikasi kode OTP</h1>
             <KodeForm
                 action="/verifikasi"
                 backHref="/login"

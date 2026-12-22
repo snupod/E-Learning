@@ -42,7 +42,7 @@ const STATUS_VIEW: Record<string, { label: string; desc: string; icon: string; r
     pending: {
         label: 'Menunggu Pembayaran',
         desc: 'Status pembayaran masih diproses; halaman ini diperbarui otomatis.',
-        icon: '…',
+        icon: '⏳',
         ring: 'bg-amber-100 text-amber-700',
     },
     expire: {

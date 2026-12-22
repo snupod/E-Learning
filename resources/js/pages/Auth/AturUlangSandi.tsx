@@ -152,7 +152,7 @@ export default function AturUlangSandi({ email, challenge_id }: AturUlangSandiPr
                     {processing ? 'Memproses…' : 'Simpan kata sandi'}
                 </Button>
             </form>
-            <div className="mt-4 text-center">
+            <div className="mt-4 space-y-3 text-center">
                 <Button
                     type="button"
                     variant="outline"
@@ -162,6 +162,9 @@ export default function AturUlangSandi({ email, challenge_id }: AturUlangSandiPr
                 >
                     Kirim ulang kode
                 </Button>
+                <Link href="/lupa-sandi" className="block text-sm text-[#2f57ef] underline">
+                    Kembali / ganti email
+                </Link>
             </div>
             <Link href="/login" className="mt-5 block text-right text-sm underline">
                 Kembali ke halaman masuk

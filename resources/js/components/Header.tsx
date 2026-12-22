@@ -1,6 +1,6 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, Menu, Search, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, usePage } from '@inertiajs/react';
+import { ChevronDown, Menu, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '../lib/utils';
 import type { PageProps } from '../types';
@@ -8,9 +8,9 @@ import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
 
 /**
- * Port Header.tsx lama: nav publik "Produk" (Kursus, Bootcamp) + "Artikel",
- * menu akun, notifikasi, dan menu mobile. Tema gelap, tautan AI/SSO, dan
- * prefetch katalog lama tidak diport (tidak ada kontraknya di aplikasi ini).
+ * Port Header.tsx lama: logo, nav publik "Produk" (Kursus, Bootcamp) +
+ * "Artikel", menu akun, notifikasi, dan menu mobile. Tema gelap, tautan AI/SSO,
+ * pencarian tambahan, dan prefetch katalog lama tidak diport.
  */
 const PRODUK_LINKS = [
     { label: 'Kursus', to: '/courses' },
@@ -22,7 +22,6 @@ export function Header() {
     const user = props.auth.user;
     const [produkOpen, setProdukOpen] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [cari, setCari] = useState('');
     const headerRef = useRef<HTMLElement>(null);
     const produkRef = useRef<HTMLDivElement>(null);
 
@@ -61,12 +60,12 @@ export function Header() {
         };
     }, [mobileOpen]);
 
-    const panelLink =
-        user?.role === 'admin'
-            ? { label: 'Panel Admin', to: '/admin' }
-            : user?.role === 'mentor'
-              ? { label: 'Panel Mentor', to: '/mentor' }
-              : null;
+    const panelLink = user
+        ? {
+              label: 'Panel Saya',
+              to: user.role === 'admin' ? '/admin' : user.role === 'mentor' ? '/mentor' : '/belajar',
+          }
+        : null;
 
     return (
         <header
@@ -79,9 +78,11 @@ export function Header() {
                     onClick={() => setMobileOpen(false)}
                     className="flex shrink-0 items-center gap-2 sm:gap-2.5"
                 >
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#192335] font-mono text-xs font-bold text-white sm:h-10 sm:w-10">
-                        AI
-                    </span>
+                    <img
+                        src="/logo.png"
+                        alt="Arjuna Insight"
+                        className="h-9 w-9 rounded-xl object-contain sm:h-10 sm:w-10"
+                    />
                     <span className="text-base leading-tight font-extrabold tracking-tight sm:text-xl">
                         Arjuna{' '}
                         <span className="block bg-gradient-to-r from-[#2443c8] to-[#7c2e9d] bg-clip-text text-transparent sm:inline">
@@ -130,30 +131,6 @@ export function Header() {
                 </nav>
 
                 <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2.5">
-                    <form
-                        role="search"
-                        onSubmit={(e: FormEvent) => {
-                            e.preventDefault();
-                            const q = cari.trim();
-                            router.get('/courses', q ? { q } : {});
-                            setMobileOpen(false);
-                        }}
-                        className="relative hidden w-56 xl:block"
-                    >
-                        <Search
-                            aria-hidden
-                            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#556475]"
-                        />
-                        <input
-                            type="search"
-                            value={cari}
-                            maxLength={120}
-                            onChange={(e) => setCari(e.target.value)}
-                            placeholder="Cari kursus…"
-                            aria-label="Cari kursus"
-                            className="h-9 w-full rounded-lg border border-[#d4dced] bg-white pr-3 pl-9 text-sm outline-none transition placeholder:text-[#556475] hover:border-[#2f57ef] focus:border-[#2f57ef] focus:ring-2 focus:ring-[#2f57ef]/40"
-                        />
-                    </form>
                     {user && <NotificationCenter />}
                     {user ? (
                         <UserMenuDropdown

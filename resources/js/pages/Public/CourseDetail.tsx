@@ -88,6 +88,13 @@ interface EnrollmentDetail {
     progress_percent: number;
 }
 
+/** Satu baris `POST /api/payments/sync-course` (pembayaran). */
+interface Pembayaran {
+    id: number;
+    order_id: string;
+    status: string;
+}
+
 /** Balasan `POST /api/payments/create` (pembayaran). */
 interface HasilCheckout {
     settled: boolean;
@@ -140,7 +147,7 @@ function pesanGalat(e: unknown): string {
 }
 
 export default function CourseDetail({ course, curriculum, ulasan }: CourseDetailProps) {
-    const { props } = usePage<PageProps>();
+    const { props, url } = usePage<PageProps>();
     const user = props.auth.user;
     const userId = user?.id ?? null;
 
@@ -151,6 +158,7 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
     const [membeli, setMembeli] = useState(false);
     const [galatAksi, setGalatAksi] = useState('');
     const [pesananMock, setPesananMock] = useState<{ orderId: string; gross: number; discount: number } | null>(null);
+    const [menungguPembayaran, setMenungguPembayaran] = useState(false);
     const [pratinjau, setPratinjau] = useState<{ id: number; title: string } | null>(null);
 
     // Status peserta untuk CTA dan form ulasan (API belajar yang sudah ada).
@@ -177,6 +185,42 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
             batal = true;
         };
     }, [userId, course.id]);
+
+    // Port pemantauan pesanan pending lama: pesanan kursus ini disinkronkan ke
+    // gateway tiap 5 detik selama masih pending; begitu settlement, status
+    // peserta dimuat ulang sehingga tombol berubah jadi "Mulai Belajar".
+    useEffect(() => {
+        if (userId === null || memuatTerdaftar || terdaftar !== null || course.isFree) {
+            setMenungguPembayaran(false);
+            return;
+        }
+        let batal = false;
+        let timer: number | undefined;
+        const cek = async () => {
+            try {
+                const rows = await mintaJson<Pembayaran[]>('/api/payments/sync-course', {
+                    method: 'POST',
+                    body: JSON.stringify({ course_id: course.id }),
+                });
+                if (batal) return;
+                if (rows.some((p) => p.status === 'settlement')) {
+                    const hasil = await mintaJson<EnrollmentDetail>(`/api/enrollments/${course.id}`);
+                    if (!batal) setTerdaftar(hasil);
+                    return;
+                }
+                const pending = rows.some((p) => p.status === 'pending');
+                setMenungguPembayaran(pending);
+                if (pending) timer = window.setTimeout(cek, 5000);
+            } catch {
+                // Gagal sinkron: biarkan tombol beli tampil, pengguna bisa mencoba lagi.
+            }
+        };
+        void cek();
+        return () => {
+            batal = true;
+            if (timer) window.clearTimeout(timer);
+        };
+    }, [userId, memuatTerdaftar, terdaftar, course.id, course.isFree]);
 
     const daftarKursus = async () => {
         setMendaftar(true);
@@ -407,9 +451,20 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                                     {!course.isFree && <Chip tone="violet">Akses selamanya</Chip>}
                                 </div>
 
+                                {user && terdaftar && (
+                                    <div className="mt-4 rounded-lg bg-[#eef2ff] p-3.5">
+                                        <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#2f57ef] uppercase">
+                                            Progres belajarmu
+                                        </p>
+                                        <div className="mt-2">
+                                            <Ekg percent={terdaftar.progress_percent} showBeat={false} />
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="mt-4">
                                     {!user ? (
-                                        <Link href="/login">
+                                        <Link href={`/login?next=${encodeURIComponent(url.split('?')[0])}`}>
                                             <Button className="w-full" size="lg">
                                                 Masuk untuk mendaftar
                                             </Button>
@@ -440,6 +495,10 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                                                 </p>
                                             )}
                                         </>
+                                    ) : menungguPembayaran ? (
+                                        <div className="rounded-lg border border-amber-300/40 bg-amber-100/20 px-3 py-2.5 text-xs font-semibold text-amber-600">
+                                            Pembayaran tercatat — menunggu konfirmasi. Halaman ini diperbarui otomatis.
+                                        </div>
                                     ) : (
                                         <>
                                             <Input
@@ -533,6 +592,48 @@ function Stars({ value, size = 'sm' }: { value: number; size?: 'sm' | 'lg' }) {
     );
 }
 
+/** Port `Ekg` lama: progres sebagai garis EKG; penuh saat 100%. */
+function Ekg({ percent, showBeat = true }: { percent: number; showBeat?: boolean }) {
+    const clamped = Math.max(0, Math.min(100, percent));
+    const w = 240;
+    const h = 28;
+    const px = (clamped / 100) * w;
+    const beat =
+        'M0 14 L26 14 L32 6 L38 22 L44 14 L60 14 L66 8 L72 20 L78 14 L120 14 L126 5 L132 23 L138 14 L180 14 L186 7 L192 21 L198 14 L240 14';
+    const dotFrom = clamped > 0 ? Math.max(px - 30, 0) : 0;
+    return (
+        <div className="flex items-center gap-3">
+            <svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-60 max-w-full" aria-hidden>
+                <path d={beat} fill="none" stroke="#d4dced" strokeWidth="1.5" />
+                <path
+                    d={beat}
+                    fill="none"
+                    stroke="#2f57ef"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={`${clamped} ${100 - clamped + 0.01}`}
+                    className="transition-[stroke-dasharray] duration-700 ease-out"
+                />
+                {showBeat && clamped < 100 && (
+                    <circle r="3.2" fill="#b966e7">
+                        <animate attributeName="cx" values={`${dotFrom};${px}`} dur="1.4s" repeatCount="indefinite" />
+                        <animate attributeName="cy" values="16;10;16" dur="1.4s" repeatCount="indefinite" />
+                        <animate
+                            attributeName="opacity"
+                            values="0;1;1;0"
+                            keyTimes="0;0.15;0.75;1"
+                            dur="1.4s"
+                            repeatCount="indefinite"
+                        />
+                    </circle>
+                )}
+            </svg>
+            <span className="font-mono text-sm font-bold text-[#556475] tabular-nums">{clamped}%</span>
+        </div>
+    );
+}
+
 function Spec({ label, value }: { label: string; value: string }) {
     return (
         <div className="flex items-center justify-between gap-3">
@@ -542,12 +643,52 @@ function Spec({ label, value }: { label: string; value: string }) {
     );
 }
 
+/** Ulasan milik pengguna untuk kursus ini (`GET /api/reviews/mine`). */
+interface UlasanSaya {
+    id: number;
+    course_id: number;
+    rating: number;
+    review: string | null;
+}
+
 /** Form ulasan (upsert) untuk peserta yang sudah mendaftar; sukses → muat ulang halaman. */
 function ReviewForm({ courseId }: { courseId: number }) {
     const [rating, setRating] = useState(0);
     const [teks, setTeks] = useState('');
     const [mengirim, setMengirim] = useState(false);
+    const [menghapus, setMenghapus] = useState(false);
     const [galat, setGalat] = useState('');
+    const [milik, setMilik] = useState<UlasanSaya | null>(null);
+
+    // Seperti halaman lama: kenali ulasan sendiri untuk label "Perbarui" & hapus.
+    useEffect(() => {
+        let batal = false;
+        mintaJson<UlasanSaya[]>('/api/reviews/mine')
+            .then((rows) => {
+                if (!batal) setMilik(rows.find((r) => r.course_id === courseId) ?? null);
+            })
+            .catch(() => {
+                // Belum punya ulasan / gagal dimuat: anggap belum ada.
+            });
+        return () => {
+            batal = true;
+        };
+    }, [courseId]);
+
+    const hapus = async () => {
+        if (!milik) return;
+        setMenghapus(true);
+        setGalat('');
+        try {
+            await mintaJson(`/api/reviews/${milik.id}`, { method: 'DELETE' });
+            setMilik(null);
+            router.reload();
+        } catch (e) {
+            setGalat(pesanGalat(e));
+        } finally {
+            setMenghapus(false);
+        }
+    };
 
     const kirim = async () => {
         setMengirim(true);
@@ -577,7 +718,7 @@ function ReviewForm({ courseId }: { courseId: number }) {
     return (
         <div className="mb-6 rounded-[12px] border border-dashed border-[#d4dced] p-4">
             <p className="mb-2 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
-                Tulis ulasan Anda
+                {milik ? 'Perbarui ulasan Anda' : 'Tulis ulasan Anda'}
             </p>
             <div className="mb-2 flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -599,7 +740,7 @@ function ReviewForm({ courseId }: { courseId: number }) {
                 rows={3}
                 value={teks}
                 onChange={(e) => setTeks(e.target.value)}
-                placeholder="Bagaimana pengalaman belajar Anda? (opsional)"
+                placeholder={milik?.review ?? 'Bagaimana pengalaman belajar Anda? (opsional)'}
             />
             {galat && (
                 <p role="alert" className="mt-2 text-sm font-semibold text-[#b00020]">
@@ -608,8 +749,13 @@ function ReviewForm({ courseId }: { courseId: number }) {
             )}
             <div className="mt-2 flex items-center gap-3">
                 <Button onClick={() => void kirim()} disabled={mengirim || rating === 0} className="text-xs">
-                    {mengirim ? 'Menyimpan…' : 'Kirim Ulasan'}
+                    {mengirim ? 'Menyimpan…' : milik ? 'Perbarui Ulasan' : 'Kirim Ulasan'}
                 </Button>
+                {milik && (
+                    <Button variant="outline" onClick={() => void hapus()} disabled={menghapus} className="text-xs">
+                        {menghapus ? 'Menghapus…' : 'Hapus Ulasan'}
+                    </Button>
+                )}
             </div>
         </div>
     );

@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Input } from '../../components/ui/input';
 import { Chip } from '../../components/ui/panel';
@@ -83,6 +83,11 @@ const LANGUAGE_OPTIONS = [
 
 export default function Catalog({ courses, total, page, limit, facets, filters, categories }: CatalogProps) {
     const [draftQ, setDraftQ] = useState(filters.q);
+
+    // Seperti halaman lama: input draf ikut URL saat navigasi riwayat (back/forward).
+    useEffect(() => {
+        setDraftQ(filters.q);
+    }, [filters.q]);
 
     const patch = (next: Record<string, string | number | boolean | null | undefined>) => {
         const params: Record<string, string | number | boolean> = {
@@ -201,7 +206,10 @@ export default function Catalog({ courses, total, page, limit, facets, filters, 
                                 page={page}
                                 total={total}
                                 limit={limit}
-                                onChange={(p) => patch({ page: p === 1 ? null : p })}
+                                onChange={(p) => {
+                                    patch({ page: p === 1 ? null : p });
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
                             />
                         )}
                     </>

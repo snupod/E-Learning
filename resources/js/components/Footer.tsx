@@ -11,10 +11,7 @@ const COLUMNS: Array<{
 }> = [
     {
         title: 'Produk & Layanan',
-        links: [
-            { label: 'Katalog Kursus', to: '/courses' },
-            { label: 'Bootcamp', to: '/bootcamp' },
-        ],
+        links: [{ label: 'Katalog Kursus', to: '/courses' }],
     },
     {
         title: 'Dukungan',
@@ -41,9 +38,7 @@ export function Footer() {
             <div className="grid gap-8 px-4 py-10 sm:grid-cols-2 sm:px-10 sm:py-14 lg:grid-cols-[1.3fr_1fr_1fr_1fr] lg:gap-10 lg:px-16 xl:px-20">
                 <div>
                     <div className="flex items-center gap-2.5">
-                        <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10 font-mono text-sm font-bold text-white">
-                            AI
-                        </span>
+                        <img src="/logo.png" alt="Arjuna Insight" className="h-10 w-10 rounded-xl object-contain" />
                         <span className="text-xl font-extrabold tracking-tight text-white">
                             Arjuna <span className="text-[#8ea4ff]">Insight</span>
                         </span>

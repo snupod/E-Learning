@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Link, useForm, type ResolvedComponent } from '@inertiajs/react';
+import { Link, useForm, usePage, type ResolvedComponent } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
@@ -11,6 +11,9 @@ import { PasswordInput } from './PasswordInput';
  * POST mengirim kode OTP (challenge) lalu redirect ke `/register/kode`.
  */
 export default function Register() {
+    const { url } = usePage();
+    // Port kebiasaan lama: tautan masuk membawa query halaman (`next`, `force`).
+    const query = url.includes('?') ? url.slice(url.indexOf('?')) : '';
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
@@ -105,7 +108,7 @@ export default function Register() {
             </form>
             <p className="mt-4 text-center text-sm text-[#556475]">
                 Sudah terdaftar?{' '}
-                <Link className="text-[#2f57ef] underline" href="/login">
+                <Link className="text-[#2f57ef] underline" href={`/login${query}`}>
                     Masuk
                 </Link>
             </p>

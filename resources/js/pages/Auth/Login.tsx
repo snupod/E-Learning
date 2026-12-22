@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Link, useForm, type ResolvedComponent } from '@inertiajs/react';
+import { Link, useForm, usePage, type ResolvedComponent } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
@@ -8,10 +8,12 @@ import { PasswordInput } from './PasswordInput';
 
 /** Port `LoginPage` lama (apps/web Auth.tsx) menjadi halaman Inertia mandiri `/login`. */
 export default function Login() {
+    const { url } = usePage();
+    // Port kebiasaan lama: tautan daftar membawa query halaman (`next`, `force`).
+    const query = url.includes('?') ? url.slice(url.indexOf('?')) : '';
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
-        remember: false,
     });
 
     const submit = (event: FormEvent) => {
@@ -65,19 +67,9 @@ export default function Login() {
                             {errors.password}
                         </p>
                     )}
-                    <div className="mt-2 flex items-center justify-between">
-                        <label className="flex items-center gap-2 text-sm text-[#556475]">
-                            <input
-                                type="checkbox"
-                                checked={data.remember}
-                                onChange={(event) => setData('remember', event.target.checked)}
-                            />
-                            Ingat saya
-                        </label>
-                        <Link href="/lupa-sandi" className="text-right text-sm underline">
-                            Lupa kata sandi?
-                        </Link>
-                    </div>
+                    <Link href="/lupa-sandi" className="mt-2 block text-right text-sm underline">
+                        Lupa kata sandi?
+                    </Link>
                 </div>
                 <Button type="submit" disabled={processing} className="w-full">
                     {processing ? 'Memproses...' : 'Masuk'}
@@ -85,7 +77,7 @@ export default function Login() {
             </form>
             <p className="mt-4 text-center text-sm text-[#556475]">
                 Belum punya akun?{' '}
-                <Link className="text-[#2f57ef] underline" href="/register">
+                <Link className="text-[#2f57ef] underline" href={`/register${query}`}>
                     Daftar di sini
                 </Link>
             </p>
