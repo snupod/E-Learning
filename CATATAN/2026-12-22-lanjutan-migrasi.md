@@ -88,9 +88,15 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   warnings` bersih, `npm run check` hijau. Baris TUGAS "Paritas panel admin
   web" ditandai Selesai.
 
-## Terblokir / lanjutan
+- **Residu config dikurangi:** `ES_SYNC_INTERVAL_MS` kini dibaca dari section
+  `Pencarian` (fungsi jadwal menerima `&Config` sesuai dukungan framework);
+  `interval_sinkron_ms` di actions dihapus. `THROTTLE_CONTACT_LIMIT` tetap
+  residu karena `routing.web`/`api` hanya menerima `fn(&mut Router)` (tanpa
+  config), sudah terdokumentasi di CATATAN config-section. Verifikasi:
+  `schedule:list` menampilkan `pencarian-sinkron 0 * * * *`, test pencarian,
+  pencarian_http, guard_peran hijau, clippy bersih.
 
-- **Agen paralel (worktree terpisah) yang sudah digabung ke `main`:**
+## Terblokir / lanjutan- **Agen paralel (worktree terpisah) yang sudah digabung ke `main`:**
   - `fitur-transaksi` (commit `b6178db`): kontrak kernel `PenyediaTransaksiPeserta`
     + adaptor pembayaran, tab "Transaksi" di `BelajarSaya` dengan unduh invoice.
     Verifikasi: `belajar_web` 5/5, clippy, typecheck/lint hijau.

@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 
 use super::domain::{
     DefinisiIndeks, DokumenIndeks, FaktaKursusDokumen, KueriEs, Pemutus, PermintaanNormal, PermintaanPencarian,
-    SaringanFallback, UrutanEs, bangun_kueri_es, buat_dokumen, definisi_indeks, interval_valid_ms, nama_indeks_versi,
-    normalisasi, saringan_fallback,
+    SaringanFallback, UrutanEs, bangun_kueri_es, buat_dokumen, definisi_indeks, nama_indeks_versi, normalisasi,
+    saringan_fallback,
 };
 use crate::adaptor::galat::dari_galat_framework;
 use crate::config::pencarian::Pencarian;
@@ -99,20 +99,6 @@ fn konfigurasi() -> KonfigurasiEs {
         indeks: indeks.unwrap_or_else(|| super::domain::INDEKS_AWAL.to_owned()),
         definisi: definisi_indeks(pencarian.shards, pencarian.replicas, refresh.as_deref()),
     }
-}
-
-/// Interval sinkron berkala yang berlaku (milidetik) dari env
-/// `ES_SYNC_INTERVAL_MS`; dipakai penjadwalan.
-///
-/// Residu yang disengaja: penjadwalan didaftarkan saat konfigurasi aplikasi
-/// (macro `#[schedule::tasks]`), ketika context config belum ada sehingga
-/// `laravel::config()` panic — sama seperti throttle rute. Baca dari
-/// `Env::from_process` (process + `.env`); lihat CATATAN config-section.
-pub fn interval_sinkron_ms() -> u64 {
-    let nilai = laravel::config::Env::from_process()
-        .get::<String>("ES_SYNC_INTERVAL_MS")
-        .and_then(|teks| teks.trim().parse::<u64>().ok());
-    interval_valid_ms(nilai)
 }
 
 fn url_es(konfigurasi: &KonfigurasiEs, path: &str) -> String {

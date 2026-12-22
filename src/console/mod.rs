@@ -2,14 +2,15 @@ mod demo;
 mod inspire;
 mod sertifikat;
 
+use laravel::config::Config;
 use laravel::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn schedule(schedule: &mut Schedule) {
+fn schedule(schedule: &mut Schedule, config: &Config) {
     schedule.command("inspire").hourly();
 
     // Pencarian: reindex berkala sesuai pola modulnya (tanpa tumpang tindih).
-    crate::modules::pencarian::jadwal::jadwalkan(schedule);
+    crate::modules::pencarian::jadwal::jadwalkan(schedule, config);
 
     // Pembayaran: pindai email invoice tertunda + rekonsiliasi pending
     // tiap 60 detik (paritas lama: 20 email / 50 rekonsiliasi per putaran).
