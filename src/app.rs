@@ -6,10 +6,12 @@ use laravel::{Application, inertia, model};
 
 use crate::adaptor::pemenuh_order_ai::PemenuhAiModul;
 use crate::adaptor::pengirim_notifikasi::PengirimSosial;
+use crate::adaptor::penyedia_transaksi::TransaksiPembayaran;
 use crate::adaptor::penyedia_ulasan::UlasanSosial;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::kernel::kontrak::pemenuh_order_ai::PemenuhOrderAi;
 use crate::kernel::kontrak::pengirim_notifikasi::PengirimNotifikasi;
+use crate::kernel::kontrak::penyedia_transaksi::PenyediaTransaksiPeserta;
 use crate::kernel::kontrak::penyedia_ulasan::PenyediaUlasan;
 use crate::modules::identitas::models::User;
 use crate::routes;
@@ -33,6 +35,14 @@ async fn daftar_pemenuh_order_ai() -> laravel::Result<PemenuhAiModul> {
 #[singleton(as = dyn PenyediaUlasan)]
 async fn daftar_penyedia_ulasan() -> laravel::Result<UlasanSosial> {
     Ok(UlasanSosial)
+}
+
+/// Kontrak riwayat transaksi peserta (`dyn PenyediaTransaksiPeserta`) dipasok
+/// adaptor ke modul pembayaran; pemakai (halaman belajar) hanya mengenal
+/// kontrak kernelnya.
+#[singleton(as = dyn PenyediaTransaksiPeserta)]
+async fn daftar_penyedia_transaksi_peserta() -> laravel::Result<TransaksiPembayaran> {
+    Ok(TransaksiPembayaran)
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");

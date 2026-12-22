@@ -17,6 +17,7 @@ use super::pelaku;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::penyedia_transaksi::PenyediaTransaksiPeserta;
 use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::models::User;
 use crate::modules::katalog::models::QuizQuestion;
@@ -61,6 +62,24 @@ pub struct KursusSayaDto {
 }
 
 #[derive(Serialize)]
+pub struct TransaksiDto {
+    pub id: u64,
+    pub order_id: String,
+    pub course_id: u64,
+    pub course_title: Option<String>,
+    pub gross_amount: i64,
+    pub status: String,
+    pub created_at: Timestamp,
+    pub invoice_number: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct DaftarTransaksiDto {
+    pub items: Vec<TransaksiDto>,
+    pub total: u64,
+}
+
+#[derive(Serialize)]
 pub struct SertifikatDto {
     pub id: u64,
     pub code: String,
@@ -96,7 +115,11 @@ async fn sertifikat_dtos(user_id: u64, penyimpan: &dyn Penyimpan) -> laravel::Re
     Ok(hasil)
 }
 
-pub async fn belajar_saya(user: Authenticated<User>, penyimpan: Inject<dyn Penyimpan>) -> laravel::Result<Page> {
+pub async fn belajar_saya(
+    user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
+    transaksi: Inject<dyn PenyediaTransaksiPeserta>,
+) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     let (rows, _total) = actions::daftar_enrollment_saya(me.id, 1, 50)
         .await
@@ -117,7 +140,31 @@ pub async fn belajar_saya(user: Authenticated<User>, penyimpan: Inject<dyn Penyi
         });
     }
     let sertifikat = sertifikat_dtos(me.id, &*penyimpan).await?;
-    Ok(inertia::render("Belajar/BelajarSaya", props! { kursus, sertifikat }))
+    let daftar_transaksi = transaksi
+        .daftar_transaksi_peserta(me.id)
+        .await
+        .map_err(ke_galat_framework)?;
+    let transaksi = DaftarTransaksiDto {
+        total: daftar_transaksi.total,
+        items: daftar_transaksi
+            .items
+            .into_iter()
+            .map(|t| TransaksiDto {
+                id: t.id,
+                order_id: t.order_id,
+                course_id: t.course_id,
+                course_title: t.course_title,
+                gross_amount: t.gross_amount,
+                status: t.status,
+                created_at: t.created_at,
+                invoice_number: t.invoice_number,
+            })
+            .collect(),
+    };
+    Ok(inertia::render(
+        "Belajar/BelajarSaya",
+        props! { kursus, transaksi, sertifikat },
+    ))
 }
 
 // ---------------------------------------------------------------------------
