@@ -6,7 +6,6 @@ import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah, formatTanggal } from '../../lib/utils';
-import { AdminNav } from './KursusModerasi';
 
 /**
  * Payout admin: daftar + catat manual + bayar/tolak via page-handler POST.
@@ -96,7 +95,6 @@ export default function Payout({ payouts, total, status, page, limit }: Props) {
         <>
             <Head title="Admin · Payout" />
             <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
-                <AdminNav active="payout" />
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Payout Mentor</h1>
                 <p className="mt-1 text-sm text-[#556475]">
                     Pencairan dana ke mentor. Mencatat payout manual langsung menandainya sudah dibayar.

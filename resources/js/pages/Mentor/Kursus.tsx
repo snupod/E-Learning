@@ -9,7 +9,6 @@ import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
 import { cn, formatRupiah } from '../../lib/utils';
-import { MentorNav } from './Dashboard';
 
 /**
  * Port daftar kursus mentor + form buat kursus (CourseForm lama) ke props
@@ -107,7 +106,6 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <MentorNav active="kursus" />
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Kursus Saya</h1>

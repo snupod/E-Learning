@@ -3,7 +3,6 @@ import { useForm } from '@inertiajs/react';
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
-import { AdminNav } from './KursusModerasi';
 
 /**
  * Port TabPages Admin lama: sunting halaman situs statis (privasi, ketentuan,
@@ -84,7 +83,6 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
 export default function Halaman({ halaman }: Props) {
     return (
         <main className="mx-auto w-full max-w-5xl px-4 py-8 xl:px-6">
-            <AdminNav active="halaman" />
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Halaman Situs</h1>
             <p className="mt-1 text-sm text-[#556475]">
                 Konten halaman statis publik (privasi, ketentuan, dan slug resmi lainnya).

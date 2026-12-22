@@ -8,8 +8,7 @@ import type { KartuKursus } from './Kursus';
 /**
  * Port MentorDashboardPage lama (statistik + grafik per kursus) ke props
  * Inertia. completionRate/unansweredQuestions null dari handler katalog
- * (milik belajar/sosial). DashboardSidebar lama belum diport — diganti
- * bilah tautan lokal di dalam AppLayout.
+ * (milik belajar/sosial). Navigasi panel kini dari PanelLayout.
  */
 
 export interface StatsMentor {
@@ -25,37 +24,6 @@ export interface StatsMentor {
 interface DashboardProps {
     stats: StatsMentor;
     courses: KartuKursus[];
-}
-
-export const MENTOR_NAV = [
-    { key: 'dashboard', label: 'Dashboard', to: '/mentor' },
-    { key: 'kursus', label: 'Daftar Kursus', to: '/mentor/kursus' },
-    { key: 'tanya-jawab', label: 'Tanya Jawab', to: '/mentor/tanya-jawab' },
-    { key: 'ulasan', label: 'Ulasan', to: '/mentor/ulasan' },
-    { key: 'peserta', label: 'Peserta', to: '/mentor/peserta' },
-    { key: 'kupon', label: 'Kupon', to: '/mentor/kupon' },
-] as const;
-
-export function MentorNav({ active }: { active: string }) {
-    return (
-        <nav aria-label="Panel mentor" className="mb-6 flex flex-wrap gap-1 border-b border-[#e6e3f1]">
-            {MENTOR_NAV.map((n) => (
-                <Link
-                    key={n.key}
-                    href={n.to}
-                    aria-current={active === n.key ? 'page' : undefined}
-                    className={cn(
-                        '-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition',
-                        active === n.key
-                            ? 'border-[#2f57ef] text-[#2f57ef]'
-                            : 'border-transparent text-[#556475] hover:text-[#192335]',
-                    )}
-                >
-                    {n.label}
-                </Link>
-            ))}
-        </nav>
-    );
 }
 
 export default function Dashboard({ stats, courses }: DashboardProps) {
@@ -76,7 +44,6 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <MentorNav active="dashboard" />
             <h1 className="text-2xl font-extrabold tracking-tight">Dashboard Mentor</h1>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

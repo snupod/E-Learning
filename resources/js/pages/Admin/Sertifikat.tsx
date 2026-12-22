@@ -3,7 +3,6 @@ import { router } from '@inertiajs/react';
 import { DataTable } from '../../components/ui/data-table';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatTanggal } from '../../lib/utils';
-import { AdminNav } from './KursusModerasi';
 
 /**
  * Port TabCertificates Admin lama: daftar semua sertifikat terbit beserta
@@ -35,7 +34,6 @@ export default function Sertifikat({ daftar }: Props) {
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="sertifikat" />
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Sertifikat</h1>
             <p className="mt-1 text-sm text-[#556475]">{total} sertifikat terbit.</p>
 

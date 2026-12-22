@@ -7,7 +7,6 @@ import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { cn, formatRupiah, formatTanggal } from '../../lib/utils';
 import type { Kupon, OpsiKursusKupon } from '../Mentor/Kupon';
-import { AdminNav } from './KursusModerasi';
 
 /**
  * Port TabCoupons Admin lama: daftar semua kupon (pemilik mentor), toggle
@@ -61,7 +60,6 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="kupon" />
             <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kupon</h1>
             <p className="mt-1 font-mono text-[11px] tracking-widest text-[#556475] uppercase">{total} kupon</p>
 

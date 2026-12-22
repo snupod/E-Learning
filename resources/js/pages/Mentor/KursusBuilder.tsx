@@ -8,7 +8,6 @@ import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
 import { cn } from '../../lib/utils';
-import { MentorNav } from './Dashboard';
 import type { KategoriOpsi } from './Kursus';
 
 /**
@@ -183,7 +182,6 @@ export default function KursusBuilder({
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <MentorNav active="kursus" />
             <Link
                 href="/mentor/kursus"
                 className="font-mono text-[11px] tracking-widest text-[#556475] uppercase hover:text-[#2f57ef]"

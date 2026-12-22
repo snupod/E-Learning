@@ -6,7 +6,6 @@ import { DataTable } from '../../components/ui/data-table';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatTanggal } from '../../lib/utils';
 import type { ArticleSummary } from '../Public/Blog';
-import { AdminNav } from './KursusModerasi';
 
 /** Port TabArticles Admin lama ke props Inertia. */
 
@@ -18,7 +17,6 @@ interface ArtikelProps {
 export default function Artikel({ articles, total }: ArtikelProps) {
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="artikel" />
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Daftar Artikel</h1>

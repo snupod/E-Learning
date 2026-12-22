@@ -1,7 +1,5 @@
 import { Link } from '@inertiajs/react';
 
-import { AdminNav } from './KursusModerasi';
-
 /**
  * Indeks panel admin `/admin` (padanan tab Dashboard Admin lama).
  * Hanya tautan bagian: angka ringkasan lintas modul (kursus, pengguna,
@@ -65,7 +63,6 @@ const BAGIAN = [
 export default function Dashboard() {
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="dashboard" />
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Panel Admin</h1>
             <p className="mt-1 text-sm text-[#556475]">Semua bagian administrasi LMS.</p>
 
