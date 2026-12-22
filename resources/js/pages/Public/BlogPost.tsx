@@ -51,6 +51,7 @@ const KONFIG_SANITASI = {
 
 interface BlogPostProps {
     article: ArticleSummary;
+    preview?: boolean;
 }
 
 function tanggalPanjang(value: string | null): string {
@@ -58,7 +59,7 @@ function tanggalPanjang(value: string | null): string {
     return new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-export default function BlogPost({ article }: BlogPostProps) {
+export default function BlogPost({ article, preview = false }: BlogPostProps) {
     return (
         <main className="mx-auto max-w-4xl px-4 py-10 xl:px-6">
             <Link
@@ -67,13 +68,25 @@ export default function BlogPost({ article }: BlogPostProps) {
             >
                 ← Semua artikel
             </Link>
+            {preview && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#e6e3f1] bg-[#ebeffa] px-4 py-3 font-mono text-[11px] font-bold tracking-widest text-[#2f57ef] uppercase">
+                    <span>Pratinjau · Status: {article.status === 'published' ? 'Terbit' : 'Draf'}</span>
+                    <Link href={`/admin/artikel/${article.id}`} className="hover:underline">
+                        ← Kembali ke editor
+                    </Link>
+                </div>
+            )}
             <Panel className="overflow-hidden">
                 {article.coverUrl && (
                     <img src={article.coverUrl} alt={article.title} className="aspect-[21/9] w-full object-cover" />
                 )}
                 <div className="px-6 py-8 sm:px-8">
                     <p className="font-mono text-[10px] tracking-widest text-[#556475] uppercase">
-                        {tanggalPanjang(article.publishedAt)}
+                        {article.publishedAt
+                            ? tanggalPanjang(article.publishedAt)
+                            : preview
+                              ? 'Belum dipublikasikan'
+                              : ''}
                     </p>
                     <h1 className="mt-2 text-3xl font-extrabold tracking-tight">{article.title}</h1>
                     {article.excerpt && (

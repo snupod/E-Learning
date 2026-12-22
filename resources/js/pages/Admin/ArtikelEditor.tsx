@@ -111,7 +111,7 @@ export default function ArtikelEditor({ article }: ArtikelEditorProps) {
                 <div className="flex flex-wrap items-center gap-2">
                     {!isNew && (
                         <a
-                            href={`/artikel/${article.slug}`}
+                            href={`/artikel/${article.slug}${article.status !== 'published' ? '?preview=1' : ''}`}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d4dced] px-4 text-sm font-semibold hover:border-[#2f57ef] hover:text-[#2f57ef]"

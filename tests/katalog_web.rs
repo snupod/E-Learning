@@ -3,7 +3,7 @@
 
 use app::events::KursusBerubah;
 use app::modules::identitas::models::{Role, User};
-use app::modules::katalog::models::{Category, Coupon, Course};
+use app::modules::katalog::models::{Article, Category, Coupon, Course};
 use app::modules::sosial::models::Review;
 use laravel::db::Json;
 use laravel::event;
@@ -193,6 +193,67 @@ async fn sukses_katalog_web_admin_kupon_daftar_buat_ubah_hapus(app: Application)
 
     app.assert_database_missing("coupons", json!({ "code": "ADMINWEB10" }))
         .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_katalog_web_pratinjau_artikel_draf_hanya_admin(app: Application) -> laravel::Result<()> {
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let artikel = create!(Article {
+        title: "Artikel Draf Pratinjau".to_owned(),
+        slug: format!("artikel-draf-pratinjau-{}", admin.id),
+        excerpt: "Ringkasan draf".to_owned(),
+        content: "<p>Isi draf pratinjau.</p>".to_owned(),
+        status: "draft".to_owned(),
+        author_id: Some(admin.id),
+        ..
+    })
+    .await?;
+    let url = format!("/artikel/{}?preview=1", artikel.slug);
+
+    // Tamu dan siswa: pratinjau tidak berlaku, draf tetap 404.
+    app.get(url.as_str()).await.assert_not_found();
+    app.get(url.as_str()).acting_as(&siswa).await.assert_not_found();
+
+    // Admin yang login: artikel draf tampil dengan banner pratinjau.
+    app.get(url.as_str())
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Public/BlogPost")
+        .equals("preview", true)
+        .equals("article.title", "Artikel Draf Pratinjau")
+        .equals("article.status", "draft")
+        .etc();
+
+    // Tanpa ?preview=1 admin pun hanya melihat artikel terbit.
+    app.get(format!("/artikel/{}", artikel.slug))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+
+    // Setelah diterbitkan, publik melihatnya tanpa banner pratinjau.
+    app::modules::katalog::actions::ubah_artikel(
+        artikel.id,
+        app::modules::katalog::actions::ArtikelTambal {
+            status: Some(app::modules::katalog::domain::StatusArtikel::Published),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("menerbitkan artikel harus sukses");
+
+    app.get(format!("/artikel/{}", artikel.slug))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Public/BlogPost")
+        .equals("preview", false)
+        .equals("article.status", "published")
+        .etc();
 
     Ok(())
 }

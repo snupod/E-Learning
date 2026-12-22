@@ -5,6 +5,7 @@
 
 use app::modules::identitas::models::{Role, User};
 use app::modules::katalog::models::{Coupon, Course};
+use app::modules::pembayaran::models::Payment;
 use laravel::db::Json;
 use laravel::model::create;
 use laravel::testing::{TestResponse, prelude::*};
@@ -13,7 +14,7 @@ async fn pengguna(role: Role) -> laravel::Result<User> {
     create!(User::factory() { password: "password", is_active: true, role }).await
 }
 
-async fn kursus_uji(mentor_id: u64, label: &str) -> laravel::Result<Course> {
+async fn kursus_uji(mentor_id: u64, label: &str, status: &str) -> laravel::Result<Course> {
     create!(Course {
         title: format!("Kursus Guard {label}"),
         slug: format!("guard-{label}-{mentor_id}"),
@@ -21,7 +22,7 @@ async fn kursus_uji(mentor_id: u64, label: &str) -> laravel::Result<Course> {
         description: "Deskripsi kursus guard peran yang cukup panjang untuk uji.",
         learnings: Json(Vec::<String>::new()),
         requirements: Json(Vec::<String>::new()),
-        status: "draft",
+        status,
         mentor_id,
         category_id: None,
         ..
@@ -195,6 +196,91 @@ async fn tamu_ditolak_authenticate_sebelum_guard_peran(app: Application) {
 }
 
 #[laravel::test]
+async fn dashboard_admin_menyaring_status_kursus_dan_menjumlah_pendapatan_lunas(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = pengguna(Role::Admin).await?;
+    let mentor = pengguna(Role::Mentor).await?;
+    let siswa = pengguna(Role::Student).await?;
+    let login = masuk_cookie(&app, &admin).await;
+
+    let terbit = kursus_uji(mentor.id, "dash-terbit", "published").await?;
+    let draf = kursus_uji(mentor.id, "dash-draf", "draft").await?;
+    let arsip = kursus_uji(mentor.id, "dash-arsip", "archived").await?;
+
+    // Dua lunas + satu pending: agregat hanya menjumlah yang settlement.
+    for (order_id, gross, status) in [
+        ("DASH-LUNAS-1", 120_000, "settlement"),
+        ("DASH-LUNAS-2", 80_000, "settlement"),
+        ("DASH-PENDING", 500_000, "pending"),
+    ] {
+        create!(Payment {
+            user_id: siswa.id,
+            course_id: terbit.id,
+            mentor_id: mentor.id,
+            order_id,
+            gross_amount: gross,
+            status,
+            ..
+        })
+        .await?;
+    }
+
+    // Bawaan ?status= terisi: tabel hanya kursus terbit, pendapatan seluruh lunas.
+    app.get("/admin")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Dashboard")
+        .equals("filters.status", "published")
+        .equals("stats.courseByStatus.published", 1)
+        .equals("stats.courseByStatus.draft", 1)
+        .equals("stats.revenue", 200_000)
+        .equals("stats.revenueCount", 2)
+        .has_count("kursus", 1)
+        .first("kursus", |kursus| {
+            kursus.equals("id", terbit.id).equals("status", "published").etc()
+        })
+        .etc();
+
+    app.get("/admin?status=draft")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("filters.status", "draft")
+        .has_count("kursus", 1)
+        .first("kursus", |kursus| {
+            kursus.equals("id", draf.id).equals("status", "draft").etc()
+        })
+        .etc();
+
+    // Semua = seluruh status kecuali arsip (sama dengan daftar admin tanpa filter).
+    app.get("/admin?status=all")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("filters.status", "all")
+        .has_count("kursus", 2)
+        .etc();
+
+    app.get("/admin?status=archived")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("kursus", 1)
+        .first("kursus", |kursus| {
+            kursus.equals("id", arsip.id).equals("status", "archived").etc()
+        })
+        .etc();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn pelaku_kupon_turun_dari_peran_asli_bukan_paksa(app: Application) -> laravel::Result<()> {
     let pemilik = pengguna(Role::Mentor).await?;
     let mentor_lain = pengguna(Role::Mentor).await?;
@@ -253,7 +339,7 @@ async fn policy_kursus_menolak_mentor_lain_dan_mengizinkan_pemilik_dan_admin(app
     let login_pemilik = masuk_cookie(&app, &pemilik).await;
     let login_lain = masuk_cookie(&app, &lain).await;
     let login_admin = masuk_cookie(&app, &admin).await;
-    let kursus = kursus_uji(pemilik.id, "policy").await?;
+    let kursus = kursus_uji(pemilik.id, "policy", "draft").await?;
     let url = format!("/api/mentor/courses/{}", kursus.id);
 
     // Baca: policy CoursePolicy::view menolak mentor lain (pesan bawaan policy).

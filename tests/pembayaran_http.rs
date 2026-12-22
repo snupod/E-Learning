@@ -242,6 +242,71 @@ async fn gagal_pembayaran_http_tanpa_login_dan_checkout_gratis(app: Application)
     Ok(())
 }
 
+#[laravel::test]
+async fn sukses_pembayaran_agregat_pendapatan_seluruh_transaksi_lunas(_app: Application) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let course = create!(Course {
+        title: "Kursus Agregat Pendapatan",
+        slug: format!("http-agregat-pendapatan-{}", mentor.id),
+        summary: "Ringkasan uji agregat",
+        description: "Deskripsi uji agregat yang cukup panjang",
+        price: 1_000,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+
+    // Lebih dari satu halaman (100 baris): agregat database tetap menjumlah semua.
+    for i in 0..105 {
+        create!(Payment {
+            user_id: siswa.id,
+            course_id: course.id,
+            mentor_id: mentor.id,
+            order_id: format!("AGREGAT-LUNAS-{i}"),
+            gross_amount: 1_000,
+            status: "settlement",
+            ..
+        })
+        .await?;
+    }
+    // Bukan lunas: tidak ikut dijumlah.
+    create!(Payment {
+        user_id: siswa.id,
+        course_id: course.id,
+        mentor_id: mentor.id,
+        order_id: "AGREGAT-PENDING".to_owned(),
+        gross_amount: 9_000_000,
+        status: "pending",
+        ..
+    })
+    .await?;
+    create!(Payment {
+        user_id: siswa.id,
+        course_id: course.id,
+        mentor_id: mentor.id,
+        order_id: "AGREGAT-REFUND".to_owned(),
+        gross_amount: 500,
+        status: "refund",
+        ..
+    })
+    .await?;
+
+    let agregat = app::modules::pembayaran::actions::agregat_pendapatan()
+        .await
+        .expect("agregat pendapatan harus sukses");
+    assert_eq!(agregat.total, 105_000);
+    assert_eq!(agregat.jumlah, 105);
+
+    Ok(())
+}
+
 #[laravel::test(app = aplikasi_webhook_valid)]
 async fn sukses_webhook_pembayaran_bertanda_tangan_valid_settlement_terapply(app: Application) -> laravel::Result<()> {
     let _mail = mail::fake();

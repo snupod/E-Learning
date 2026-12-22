@@ -1,13 +1,15 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 
 import { DataTable } from '../../components/ui/data-table';
+import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { formatRupiah } from '../../lib/utils';
 
 /**
  * Port tab Dashboard Admin lama: kartu statistik lintas modul, grafik
- * pendaftar per kursus terbit, dan tabel kursus terbit. Data dihitung
- * server-side oleh handler aplikasi (`src/http/handlers/admin.rs`).
+ * pendaftar per kursus terbit, dan tabel kursus yang statusnya bisa
+ * disaring. Data dihitung server-side oleh handler aplikasi
+ * (`src/http/handlers/admin.rs`).
  */
 
 interface Stats {
@@ -16,6 +18,7 @@ interface Stats {
     totalUsers: number;
     totalStudents: number;
     revenue: number;
+    revenueCount: number;
 }
 
 interface Pendaftar {
@@ -40,6 +43,7 @@ interface Props {
     stats: Stats;
     pendaftar: Pendaftar[];
     kursus: KursusAdmin[];
+    filters: { status: string | null };
 }
 
 const LABEL_STATUS: Record<string, string> = {
@@ -48,6 +52,7 @@ const LABEL_STATUS: Record<string, string> = {
     draft: 'Draf',
     rejected: 'Ditolak',
     archived: 'Arsip',
+    all: 'total',
 };
 
 function Stat({ label, value, sub }: { label: string; value: number | string; sub: string }) {
@@ -60,9 +65,10 @@ function Stat({ label, value, sub }: { label: string; value: number | string; su
     );
 }
 
-export default function Dashboard({ stats, pendaftar, kursus }: Props) {
+export default function Dashboard({ stats, pendaftar, kursus, filters }: Props) {
     const status = stats.courseByStatus;
     const maxPendaftar = Math.max(1, ...pendaftar.map((p) => p.studentsCount));
+    const statusAktif = filters.status ?? 'published';
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
@@ -77,7 +83,11 @@ export default function Dashboard({ stats, pendaftar, kursus }: Props) {
                 />
                 <Stat label="Total Pengguna" value={stats.totalUsers} sub="Semua peran" />
                 <Stat label="Total Pendaftar" value={stats.totalStudents} sub="Akumulasi seluruh kursus" />
-                <Stat label="Pendapatan" value={formatRupiah(stats.revenue)} sub="Pembayaran lunas" />
+                <Stat
+                    label="Pendapatan"
+                    value={formatRupiah(stats.revenue)}
+                    sub={`Pembayaran lunas · ${stats.revenueCount} transaksi`}
+                />
             </div>
 
             <section className="mt-6 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
@@ -114,11 +124,29 @@ export default function Dashboard({ stats, pendaftar, kursus }: Props) {
             <section className="mt-6">
                 <DataTable
                     title="Daftar Kursus"
-                    headerExtra={`${kursus.length} kursus terbit`}
+                    headerExtra={`${kursus.length} kursus ${LABEL_STATUS[statusAktif] ?? statusAktif}`}
                     headerActions={
-                        <Link href="/admin/kursus" className="text-sm font-semibold text-[#2f57ef] hover:underline">
-                            Kelola semua
-                        </Link>
+                        <>
+                            <Select
+                                aria-label="Filter status kursus"
+                                variant="sm"
+                                className="w-52"
+                                value={statusAktif}
+                                onChange={(e) =>
+                                    router.get('/admin', { status: e.target.value }, { preserveState: true })
+                                }
+                            >
+                                <option value="published">Terbit ({status.published ?? 0})</option>
+                                <option value="pending_review">Review ({status.pending_review ?? 0})</option>
+                                <option value="draft">Draft ({status.draft ?? 0})</option>
+                                <option value="rejected">Ditolak ({status.rejected ?? 0})</option>
+                                <option value="archived">Arsip ({status.archived ?? 0})</option>
+                                <option value="all">Semua ({stats.totalCourses})</option>
+                            </Select>
+                            <Link href="/admin/kursus" className="text-sm font-semibold text-[#2f57ef] hover:underline">
+                                Kelola semua
+                            </Link>
+                        </>
                     }
                     columns={[
                         {
@@ -184,7 +212,7 @@ export default function Dashboard({ stats, pendaftar, kursus }: Props) {
                     searchPlaceholder="Cari kursus…"
                     sortable
                     paginated
-                    emptyMessage="Belum ada kursus terbit."
+                    emptyMessage={`Belum ada kursus ${LABEL_STATUS[statusAktif] ?? statusAktif}.`}
                 />
             </section>
         </main>
