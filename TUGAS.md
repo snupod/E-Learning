@@ -17,7 +17,6 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Modul sosial | sosial | Berjalan | discussions/reviews/notifications |
 | Modul media | media | Berjalan | MinIO presign/playback |
 | Modul pembayaran | pembayaran | Berjalan | Midtrans sandbox; mock bila key kosong; integrasi batch 3 |
-| Modul ai | ai | Berjalan | relay eksternal; integrasi batch 3 |
 | Modul pencarian | pencarian | Berjalan | ES + fallback SQL; integrasi batch 3 |
 | Web → Inertia port | semua | Selesai | integrasi final web.rs 8 modul + dompurify + kontrak ulasan; CATATAN/2026-12-16-web-integrasi.md |
 | Beranda `/` (Public/Home) | katalog | Selesai | ganti redirect `/` jadi beranda aplikasi + hapus scaffold Welcome; CATATAN/2026-12-16-home.md |
@@ -77,19 +76,11 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | media_raw | Gambar publik raw dari penyimpanan | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-media.md |
 | media_thumbnail | Klaim antrean thumbnail | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-media.md; eksekusi job thumbnail menyusul |
 | pembayaran_checkout | Checkout pembayaran kursus: kupon, Snap/mock, settlement harga nol | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| pembayaran_webhook | Webhook gateway: tanda tangan SHA-512, mapping & transisi status, dispatch ai- | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
+| pembayaran_webhook | Webhook gateway: tanda tangan SHA-512, mapping & transisi status | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_fulfillment | Fulfillment settlement: lease, enroll purchased, kupon, ledger, invoice | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_invoice | Invoice: nomor deterministik, PDF minimal, antrean email | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_payout | Payout admin: catat paid, daftar, ekspor, bayar/tolak + audit + email | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_rekonsiliasi | Rekonsiliasi: sinkron ke gateway, expire paksa, pindai pending | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| pembayaran_ai_checkout | Checkout AI: mulai_checkout_ai, dev-settle, fulfillment kontrak | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_sesi | Sesi AI: CRUD milik sendiri dan relay pesan | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_relay | Relay pesan ke layanan AI eksternal per tool | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_tamu | Pesan tamu publik dengan kuota per IP | Berjalan | ✓ | - | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_konsumsi | Konsumsi billing pesan: keputusan pro/gratis/debit | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_token | Estimasi token dan biaya pesan per 1M token | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_harga | Pengaturan harga dan produk AI (admin) | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| ai_pemenuhan | Pemenuhan order AI: langganan & top-up idempoten | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-ai.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pencarian_kursus | Cari kursus: ES + pemutus + fallback SQL | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pencarian.md; CATATAN/2026-12-16-integrasi-batch3.md; CATATAN/2026-12-16-performa.md |
 | pencarian_reindex | Reindex versi + alias + sinkron berkala | Berjalan | - | ✓ | - | ✓ | ✓ | CATATAN/2026-12-16-pencarian.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | katalog_kursus_daftar | Daftar kursus publik: filter, urutan, dan paginasi | Berjalan | - | - | - | - | ✓ | CATATAN/2026-12-22-lanjutan-migrasi.md |
