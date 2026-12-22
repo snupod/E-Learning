@@ -27,6 +27,8 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Sertifikat end-to-end (render PDF, baris media, email, jadwal + command) | belajar/media | Selesai | commit `a1b8e64`; suite penuh worktree 428 lulus |
 | Tab transaksi siswa + unduh invoice | belajar/pembayaran | Selesai | commit `b6178db`; kontrak `PenyediaTransaksiPeserta` |
 | Kontrak `PencatatStatistikKursus` (counter tanpa race) | katalog/belajar/sosial | Selesai | commit `de21764`; `tests/kontrak_statistik.rs` |
+| Putaran 2 agen paralel (media presign, kontrak tugas katalog, config cleanup, frontend lanjutan) | semua | Selesai | CATATAN/2026-12-22-lanjutan-migrasi.md; suite penuh final 445 lulus, 0 gagal |
+| Penyimpanan: S3 bila dikonfigurasi, selain itu disk bawaan | media | Selesai | commit `dac419f`; unit test keputusan S3 |
 | Konversi data Mongo → MariaDB | semua | Belum | dry-run dulu |
 | Switch total (retire Node) | — | Belum | matikan lms-api/lms-web Node |
 

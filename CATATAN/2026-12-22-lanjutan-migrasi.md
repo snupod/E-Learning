@@ -125,6 +125,10 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     `PemeriksaTugasKursus` + penyedia belajar + adaptor; kelengkapan kursus
     menghitung tugas esai/MCQ bermuat dan duplikasi kursus menyalin tugas, soal,
     serta penempatan bab/sub-bab. Verifikasi pasca-merge menyusul (lihat OOM).
+  - `media-presign` (commit `55a731b`): helper `tautan_media` di handler katalog;
+    thumbnail kursus (beranda, mentor, admin, API) serta `thumbnailUrl` dan
+    `promoVideoUrl` detail terisi; key kosong/gagal presign menjadi `None`.
+    Test media_http 10 lulus + roundtrip MinIO lokal lulus.
   - `config-event` (commit `73a791a`): `GOOGLE_CLIENT_ID` pindah ke section
     `Identitas`; `THROTTLE_CONTACT_LIMIT` dan `ES_SYNC_INTERVAL_MS` tetap residu
     terdokumentasi (dibaca saat registrasi rute/jadwal). Suite penuh worktree:
@@ -132,7 +136,9 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   - **Insiden lingkungan:** verifikasi pasca-merge katalog sempat gagal karena
     alokasi memori habis (beberapa build cargo paralel di worktree + main).
     Bukan kegagalan kode; dijalankan ulang saat build lain selesai.
-- Agen yang masih berjalan: media presign (menunggu suite penuh sebelum commit).
+- Agen yang masih berjalan: tidak ada.
+- **Verifikasi final `main` setelah semua merge putaran 2: 43 suite, 445 test
+  lulus, 0 gagal; clippy bersih; npm typecheck/lint hijau.**
 - **Suite penuh terakhir di `main` setelah semua merge: 43 suite, 0 gagal**
   (clippy bersih, npm typecheck/lint/build hijau).
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
