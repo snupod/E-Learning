@@ -3,8 +3,8 @@
 //!
 //! Akses katalog hanya lewat API publik katalog (`crate::modules::katalog`):
 //! model yang terdeklarasi publik di `mod.rs` katalog dipakai untuk baca
-//! kursus/item/kuis, dan `hitung_ulang_counter`/`template_tersimpan` lewat
-//! actions publik katalog. Kebutuhan kontrak lanjutan dicatat di CATATAN.
+//! kursus/item/kuis, dan `template_tersimpan` lewat actions publik katalog.
+//! Penulisan counter kursus lewat kontrak kernel `PencatatStatistikKursus`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -28,6 +28,7 @@ use super::models::{
     Note, PosisiMeta, QuizAttempt, TemplateMeta,
 };
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pengirim_notifikasi::{PengirimNotifikasi, RefTujuan};
 use crate::modules::identitas::models::{Role, User};
 use crate::modules::katalog::actions as katalog_actions;
@@ -185,17 +186,19 @@ async fn kirim_notifikasi_pesan(user_id: u64, course_id: u64, jenis: &str, judul
     }
 }
 
-/// Sinkronkan counter siswa kursus lewat actions publik katalog.
-/// Rating yang ada dipertahankan apa adanya (pemilik rating adalah sosial).
+/// Sinkronkan counter siswa kursus lewat kontrak kernel
+/// `PencatatStatistikKursus` (implementasinya adaptor ke katalog); belajar
+/// hanya menulis jumlah siswa, rating milik sosial tidak disentuh.
 pub async fn sinkronkan_counter_siswa(course_id: u64) -> Hasil<()> {
     let jumlah: i64 = Enrollment::query()
         .filter(Enrollment::course_id.eq(course_id))
         .count()
         .await
         .map_err(sistem)? as i64;
-    let course = ambil_course(course_id).await?;
-    katalog_actions::hitung_ulang_counter(course_id, jumlah, course.rating_avg, course.rating_count).await?;
-    Ok(())
+    let pencatat = laravel::resolve::<dyn PencatatStatistikKursus>()
+        .await
+        .map_err(sistem)?;
+    pencatat.catat_jumlah_siswa(course_id, jumlah).await
 }
 
 // ---------------------------------------------------------------------------

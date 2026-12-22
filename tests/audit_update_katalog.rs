@@ -4,11 +4,11 @@
 
 use app::modules::identitas::models::User;
 use app::modules::katalog::actions::{
-    ArtikelBaru, ArtikelTambal, KuisBaru, KuponBaru, KuponTambal, LectureBaru, LectureTambal, Pelaku, TambalKursus,
-    buat_artikel, buat_kategori, buat_kupon, buat_lecture, buat_section, buat_subsection, hapus_template_sertifikat,
-    hitung_ulang_counter, pasang_kuis, pasang_template_sertifikat, setujui_kursus, simpan_pesan, tandai_kupon_terpakai,
-    tandai_unggulan, tolak_kursus, ubah_artikel, ubah_kategori, ubah_kupon, ubah_kursus, ubah_lecture, ubah_section,
-    ubah_subsection,
+    ArtikelBaru, ArtikelTambal, KuisBaru, KuponBaru, KuponTambal, LectureBaru, LectureTambal, Pelaku, PerubahanCounter,
+    TambalKursus, buat_artikel, buat_kategori, buat_kupon, buat_lecture, buat_section, buat_subsection,
+    hapus_template_sertifikat, hitung_ulang_counter, pasang_kuis, pasang_template_sertifikat, setujui_kursus,
+    simpan_pesan, tandai_kupon_terpakai, tandai_unggulan, tolak_kursus, ubah_artikel, ubah_kategori, ubah_kupon,
+    ubah_kursus, ubah_lecture, ubah_section, ubah_subsection,
 };
 use app::modules::katalog::domain::{
     JenisDiskon, JenisLecture, JenisSoal, SoalBaru, StatusArtikel, TemplateSertifikat,
@@ -100,7 +100,10 @@ async fn audit_update_katalog_tersimpan_di_db(_app: Application) -> laravel::Res
     tandai_unggulan(course.id, true)
         .await
         .expect("tandai unggulan harus sukses");
-    hitung_ulang_counter(course.id, 12, 4.8, 5)
+    hitung_ulang_counter(course.id, PerubahanCounter::JumlahSiswa(12))
+        .await
+        .expect("hitung ulang counter harus sukses");
+    hitung_ulang_counter(course.id, PerubahanCounter::Rating { rata: 4.8, jumlah: 5 })
         .await
         .expect("hitung ulang counter harus sukses");
     let terbaca = Course::find(course.id).await?.expect("kursus harus ada");

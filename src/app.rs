@@ -5,10 +5,12 @@ use laravel::session::StartSession;
 use laravel::{Application, inertia, model};
 
 use crate::adaptor::pemenuh_order_ai::PemenuhAiModul;
+use crate::adaptor::pencatat_statistik_kursus::StatistikKatalog;
 use crate::adaptor::pengirim_notifikasi::PengirimSosial;
 use crate::adaptor::penyedia_ulasan::UlasanSosial;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::kernel::kontrak::pemenuh_order_ai::PemenuhOrderAi;
+use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pengirim_notifikasi::PengirimNotifikasi;
 use crate::kernel::kontrak::penyedia_ulasan::PenyediaUlasan;
 use crate::modules::identitas::models::User;
@@ -33,6 +35,13 @@ async fn daftar_pemenuh_order_ai() -> laravel::Result<PemenuhAiModul> {
 #[singleton(as = dyn PenyediaUlasan)]
 async fn daftar_penyedia_ulasan() -> laravel::Result<UlasanSosial> {
     Ok(UlasanSosial)
+}
+
+/// Kontrak counter kursus (`dyn PencatatStatistikKursus`) dipasok adaptor ke
+/// modul katalog; pemakai (belajar, sosial) hanya mengenal kontrak kernelnya.
+#[singleton(as = dyn PencatatStatistikKursus)]
+async fn daftar_pencatat_statistik_kursus() -> laravel::Result<StatistikKatalog> {
+    Ok(StatistikKatalog)
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");

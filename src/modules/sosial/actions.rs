@@ -5,8 +5,8 @@
 //! - Status peserta (`terdaftar`) dan daftar penerima pengumuman dipasok pemanggil
 //!   karena pemilik data peserta adalah modul belajar yang belum dibangun.
 //! - Fakta course dibaca lewat model katalog pada satu helper di bawah karena
-//!   katalog belum mengekspor ambil-berdasarkan-id; penulisan counter tetap lewat
-//!   API publik katalog `hitung_ulang_counter`.
+//!   katalog belum mengekspor ambil-berdasarkan-id; penulisan counter rating
+//!   lewat kontrak kernel `PencatatStatistikKursus`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,6 +21,7 @@ use super::domain::{
 };
 use super::models::{Announcement, Discussion, DiscussionReply, Notification, RefNotifikasi, Review};
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::modules::identitas::models::User;
 use crate::modules::katalog::models::Course as KursusKatalog;
 use crate::modules::katalog::models::Lecture as MateriKatalog;
@@ -55,11 +56,9 @@ pub struct Pelaku {
 /// Fakta course yang perlu sosial. Satu-satunya titik baca lintas modul;
 /// ganti isinya bila katalog mengekspor ambil-berdasarkan-id publik.
 struct FaktaKursus {
-    id: u64,
     title: String,
     status: String,
     mentor_id: u64,
-    students_count: i64,
 }
 
 async fn ambil_fakta_kursus(course_id: u64) -> Hasil<FaktaKursus> {
@@ -68,11 +67,9 @@ async fn ambil_fakta_kursus(course_id: u64) -> Hasil<FaktaKursus> {
         .map_err(sistem)?
         .ok_or_else(|| tidak_ada("Course tidak ditemukan"))?;
     Ok(FaktaKursus {
-        id: kursus.id,
         title: kursus.title,
         status: kursus.status,
         mentor_id: kursus.mentor_id,
-        students_count: kursus.students_count,
     })
 }
 
@@ -683,19 +680,19 @@ pub struct HalamanUlasan {
     pub limit: u64,
 }
 
-/// Hitung ulang agregat rating course lalu tulis lewat API publik katalog.
-/// Jumlah siswa dipertahankan dari nilai course saat ini.
-async fn tulis_ulang_agregat(fakta: &FaktaKursus) -> Hasil<()> {
+/// Hitung ulang agregat rating course lalu tulis lewat kontrak kernel
+/// `PencatatStatistikKursus`; jumlah siswa milik belajar tidak disentuh.
+async fn tulis_ulang_agregat(course_id: u64) -> Hasil<()> {
     let nilai: Vec<i64> = Review::query()
-        .filter(Review::course_id.eq(fakta.id))
+        .filter(Review::course_id.eq(course_id))
         .pluck(Review::rating)
         .await
         .map_err(sistem)?;
     let (rata, jumlah) = agregat_rating(&nilai);
-    crate::modules::katalog::actions::hitung_ulang_counter(fakta.id, fakta.students_count, rata, jumlah)
+    let pencatat = laravel::resolve::<dyn PencatatStatistikKursus>()
         .await
-        .map_err(|g| Galat::baru(g.jenis, g.pesan))?;
-    Ok(())
+        .map_err(sistem)?;
+    pencatat.catat_rating(course_id, rata, jumlah).await
 }
 
 async fn bentuk_ulasan(ulasan: Review, course_title: Option<String>, course_slug: Option<String>) -> Hasil<UlasanDto> {
@@ -737,7 +734,7 @@ pub async fn simpan_ulasan(
     )
     .await
     .map_err(sistem)?;
-    tulis_ulang_agregat(&fakta).await?;
+    tulis_ulang_agregat(course_id).await?;
     bentuk_ulasan(ulasan, None, None).await
 }
 
@@ -878,8 +875,7 @@ pub async fn hapus_ulasan(pelaku: &Pelaku, review_id: u64) -> Hasil<()> {
     }
     let course_id = ulasan.course_id;
     ulasan.delete().await.map_err(sistem)?;
-    let fakta = ambil_fakta_kursus(course_id).await?;
-    tulis_ulang_agregat(&fakta).await
+    tulis_ulang_agregat(course_id).await
 }
 
 pub async fn balas_ulasan(pelaku: &Pelaku, review_id: u64, reply: &str) -> Hasil<UlasanDto> {
