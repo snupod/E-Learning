@@ -135,6 +135,10 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     (CRUD tugas esai/MCQ dengan soal, daftar & penilaian pengumpulan, statistik
     kuis, koreksi esai) memakai endpoint belajar yang sudah ada. Verifikasi:
     npm typecheck/lint/build hijau, `belajar_web` 6 lulus.
+  - `learn-flashcard-player` (`1d971d5`): `FlashcardDeck` (kuis, tugas MCQ,
+    ringkasan evaluasi) ke komponen sendiri, pemutar video kustom + `VideoWatch`
+    + `LessonYoutube` (fallback bila skrip YT gagal). Anti-cheat server tidak
+    disentuh; test anti-cheat `belajar_web` tetap 6/6.
 
 - **Modul AI dihapus (keputusan pemilik, `0e584a1`):** seluruh modul `ai`,
   kontrak kernel `PemenuhOrderAi` + adaptor, integrasi checkout/fulfillment
