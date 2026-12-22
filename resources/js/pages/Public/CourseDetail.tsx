@@ -1,16 +1,20 @@
-import { Link, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
+import DOMPurify from 'dompurify';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 import { Chip, Panel } from '../../components/ui/panel';
+import { Textarea } from '../../components/ui/textarea';
+import { toast } from '../../lib/toast';
 import { cn, formatRupiah } from '../../lib/utils';
 import type { PageProps } from '../../types';
 
 /**
  * Port CourseDetail.tsx lama (bagian publik) ke props Inertia.
- * Enroll/beli (belajar/pembayaran) dan progres milik gelombang modulnya —
- * di sini CTA menuju /belajar/{id} atau /login. `ulasan` dipasok handler
- * katalog lewat kontrak kernel penyedia ulasan sosial.
+ * Enroll/beli memakai API yang sudah ada (belajar/pembayaran), ulasan lewat
+ * `POST /api/reviews`, dan pratinjau materi lewat rute pratinjau katalog.
+ * `ulasan` dipasok handler katalog lewat kontrak kernel penyedia ulasan sosial.
  */
 
 export interface UlasanKursus {
@@ -35,7 +39,9 @@ export interface CourseDetailData {
     learnings: string[];
     requirements: string[];
     thumbnailKey: string;
+    thumbnailUrl: string | null;
     promoVideoKey: string;
+    promoVideoUrl: string | null;
     studentsCount: number;
     ratingAvg: number;
     ratingCount: number;
@@ -75,12 +81,156 @@ interface CourseDetailProps {
     slug: string;
 }
 
+/** Baris enrollment dari `GET /api/enrollments/{course}` (belajar). */
+interface EnrollmentDetail {
+    id: number;
+    course_id: number;
+    progress_percent: number;
+}
+
+/** Balasan `POST /api/payments/create` (pembayaran). */
+interface HasilCheckout {
+    settled: boolean;
+    order_id: string;
+    token: string | null;
+    redirect_url: string | null;
+    mock: boolean;
+    gross_amount: number;
+    discount_amount: number;
+}
+
+/** Balasan `GET /api/courses/{slug}/lectures/{lecture}/preview` (katalog). */
+interface PratinjauMateri {
+    id: number;
+    title: string;
+    lecture_type: string;
+    video_key: string | null;
+    video_url: string | null;
+    body: string | null;
+    material_key: string | null;
+    material_url: string | null;
+    material_name: string | null;
+    material_downloadable: boolean | null;
+}
+
 const DIFFICULTY_LABELS: Record<string, string> = { beginner: 'Pemula', intermediate: 'Menengah', advanced: 'Mahir' };
 const LANGUAGE_LABELS: Record<string, string> = { id: 'Bahasa Indonesia', en: 'English' };
+
+/** Kelas isi artikel pratinjau (HTML dari server disanitasi DOMPurify). */
+const KELAS_ARTIKEL =
+    'text-sm leading-relaxed text-[#33415c] [&_a]:text-[#2f57ef] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-[#d4dced] [&_blockquote]:pl-3 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-extrabold [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mb-1 [&_h3]:font-bold [&_img]:max-w-full [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_p]:mb-2 [&_pre]:overflow-x-auto';
+
+/** Permintaan JSON ke API sesi (cookie login dibawa; grup api tanpa CSRF). */
+async function mintaJson<T>(url: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(url, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        ...init,
+    });
+    const data: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+        const pesan = (data as { message?: string } | null)?.message;
+        throw new Error(pesan ?? `Permintaan gagal (${res.status})`);
+    }
+    return data as T;
+}
+
+function pesanGalat(e: unknown): string {
+    return e instanceof Error ? e.message : String(e);
+}
 
 export default function CourseDetail({ course, curriculum, ulasan }: CourseDetailProps) {
     const { props } = usePage<PageProps>();
     const user = props.auth.user;
+    const userId = user?.id ?? null;
+
+    const [terdaftar, setTerdaftar] = useState<EnrollmentDetail | null>(null);
+    const [memuatTerdaftar, setMemuatTerdaftar] = useState(userId !== null);
+    const [kupon, setKupon] = useState('');
+    const [mendaftar, setMendaftar] = useState(false);
+    const [membeli, setMembeli] = useState(false);
+    const [galatAksi, setGalatAksi] = useState('');
+    const [pesananMock, setPesananMock] = useState<{ orderId: string; gross: number; discount: number } | null>(null);
+    const [pratinjau, setPratinjau] = useState<{ id: number; title: string } | null>(null);
+
+    // Status peserta untuk CTA dan form ulasan (API belajar yang sudah ada).
+    useEffect(() => {
+        if (userId === null) {
+            setTerdaftar(null);
+            setMemuatTerdaftar(false);
+            return;
+        }
+        let batal = false;
+        setMemuatTerdaftar(true);
+        mintaJson<EnrollmentDetail>(`/api/enrollments/${course.id}`)
+            .then((hasil) => {
+                if (!batal) setTerdaftar(hasil);
+            })
+            .catch(() => {
+                // Belum terdaftar (403) atau gagal lain: tampilkan CTA daftar/beli.
+                if (!batal) setTerdaftar(null);
+            })
+            .finally(() => {
+                if (!batal) setMemuatTerdaftar(false);
+            });
+        return () => {
+            batal = true;
+        };
+    }, [userId, course.id]);
+
+    const daftarKursus = async () => {
+        setMendaftar(true);
+        setGalatAksi('');
+        try {
+            await mintaJson('/api/enrollments', {
+                method: 'POST',
+                body: JSON.stringify({ course_id: course.id }),
+            });
+            router.visit(`/belajar/${course.id}`);
+        } catch (e) {
+            const pesan = pesanGalat(e);
+            setGalatAksi(pesan);
+            toast.error(pesan);
+        } finally {
+            setMendaftar(false);
+        }
+    };
+
+    const beliKursus = async () => {
+        setMembeli(true);
+        setGalatAksi('');
+        try {
+            const hasil = await mintaJson<HasilCheckout>('/api/payments/create', {
+                method: 'POST',
+                body: JSON.stringify({
+                    course_id: course.id,
+                    ...(kupon.trim() ? { coupon_code: kupon.trim() } : {}),
+                }),
+            });
+            if (hasil.settled) {
+                router.visit(`/belajar/${course.id}`);
+                return;
+            }
+            if (hasil.redirect_url) {
+                window.location.href = hasil.redirect_url;
+                return;
+            }
+            // Mode mock/lokalan: gateway belum dikonfigurasi, tidak ada token/redirect.
+            setPesananMock({ orderId: hasil.order_id, gross: hasil.gross_amount, discount: hasil.discount_amount });
+            const potongan = hasil.discount_amount ? ` (potongan ${formatRupiah(hasil.discount_amount)})` : '';
+            toast.info(
+                hasil.mock
+                    ? `Metode lokalan aktif (gateway belum dikonfigurasi). Order: ${hasil.order_id} · Nilai ${formatRupiah(hasil.gross_amount)}${potongan}`
+                    : `Pesanan ${hasil.order_id} dibuat · Nilai ${formatRupiah(hasil.gross_amount)}${potongan}`,
+            );
+        } catch (e) {
+            const pesan = pesanGalat(e);
+            setGalatAksi(pesan);
+            toast.error(pesan);
+        } finally {
+            setMembeli(false);
+        }
+    };
 
     const countAll = (s: Bab) => s.lectures.length + s.subsections.reduce((a, sub) => a + sub.lectures.length, 0);
     const sumDur = (s: Bab) =>
@@ -89,6 +239,15 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
     const totalLectures = curriculum.reduce((acc, s) => acc + countAll(s), 0);
     const totalDuration = curriculum.reduce((acc, s) => acc + sumDur(s), 0);
     const minutes = Math.ceil(totalDuration / 60);
+
+    const bisaUlas = Boolean(user) && terdaftar !== null;
+    const catatanUlasan = memuatTerdaftar
+        ? 'MEMUAT STATUS PESERTA…'
+        : terdaftar
+          ? null
+          : user
+            ? 'ULASAN KHUSUS PESERTA YANG SUDAH MENDAFTAR'
+            : 'MASUK DAN DAFTAR UNTUK MENULIS ULASAN';
 
     return (
         <div className="min-h-screen">
@@ -162,7 +321,14 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                             <h2 className="mb-4 text-xl font-extrabold">Kurikulum</h2>
                             <div className="space-y-3">
                                 {curriculum.map((section, si) => (
-                                    <CurriculumRow key={section.id} index={si + 1} section={section} />
+                                    <CurriculumRow
+                                        key={section.id}
+                                        index={si + 1}
+                                        section={section}
+                                        courseId={course.id}
+                                        terdaftar={terdaftar !== null}
+                                        onPreview={(l) => setPratinjau({ id: l.id, title: l.title })}
+                                    />
                                 ))}
                                 {totalLectures === 0 && <p className="text-sm text-[#556475]">Materi menyusul.</p>}
                             </div>
@@ -179,6 +345,15 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                                     </span>
                                 )}
                             </div>
+                            {bisaUlas ? (
+                                <ReviewForm courseId={course.id} />
+                            ) : (
+                                catatanUlasan && (
+                                    <p className="mb-4 font-mono text-[11px] tracking-widest text-[#556475]">
+                                        {catatanUlasan}
+                                    </p>
+                                )
+                            )}
                             {ulasan.length === 0 ? (
                                 <p className="text-sm text-[#556475]">Belum ada ulasan untuk kursus ini.</p>
                             ) : (
@@ -218,6 +393,12 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
 
                     <aside className="h-fit lg:sticky lg:top-24">
                         <Panel className="overflow-hidden">
+                            <CourseMedia
+                                key={course.id}
+                                title={course.title}
+                                videoUrl={course.promoVideoUrl ?? undefined}
+                                thumbnailUrl={course.thumbnailUrl ?? undefined}
+                            />
                             <div className="p-5">
                                 <div className="flex items-baseline gap-3">
                                     <span className="text-[28px] font-extrabold tracking-tight">
@@ -233,12 +414,64 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                                                 Masuk untuk mendaftar
                                             </Button>
                                         </Link>
-                                    ) : (
+                                    ) : memuatTerdaftar ? (
+                                        <Button className="w-full" size="lg" disabled>
+                                            Memuat…
+                                        </Button>
+                                    ) : terdaftar ? (
                                         <Link href={`/belajar/${course.id}`}>
                                             <Button className="w-full" size="lg">
-                                                {course.isFree ? 'Mulai Belajar' : 'Lanjutkan ke Pembelian'}
+                                                {terdaftar.progress_percent > 0 ? 'Lanjutkan Belajar' : 'Mulai Belajar'}
                                             </Button>
                                         </Link>
+                                    ) : course.isFree ? (
+                                        <>
+                                            <Button
+                                                className="w-full"
+                                                size="lg"
+                                                onClick={() => void daftarKursus()}
+                                                disabled={mendaftar}
+                                            >
+                                                {mendaftar ? 'Mendaftar…' : 'Daftar Sekarang'}
+                                            </Button>
+                                            {galatAksi && (
+                                                <p role="alert" className="mt-2 text-sm font-semibold text-[#b00020]">
+                                                    {galatAksi}
+                                                </p>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Input
+                                                placeholder="Punya kode kupon? (opsional)"
+                                                value={kupon}
+                                                onChange={(e) => setKupon(e.target.value.toUpperCase())}
+                                                className="mb-2"
+                                                aria-label="Kode kupon"
+                                            />
+                                            <Button
+                                                className="w-full"
+                                                size="lg"
+                                                onClick={() => void beliKursus()}
+                                                disabled={membeli}
+                                            >
+                                                {membeli ? 'Menyiapkan…' : 'Beli Sekarang'}
+                                            </Button>
+                                            {galatAksi && (
+                                                <p role="alert" className="mt-2 text-sm font-semibold text-[#b00020]">
+                                                    {galatAksi}
+                                                </p>
+                                            )}
+                                            {pesananMock && (
+                                                <div className="mt-3 rounded-lg border border-amber-300/40 bg-amber-100/20 px-3 py-2.5 text-xs font-semibold text-amber-600">
+                                                    Pembayaran tercatat — menunggu konfirmasi. Order:{' '}
+                                                    {pesananMock.orderId} · Nilai {formatRupiah(pesananMock.gross)}
+                                                    {pesananMock.discount
+                                                        ? ` (potongan ${formatRupiah(pesananMock.discount)})`
+                                                        : ''}
+                                                </div>
+                                            )}
+                                        </>
                                     )}
                                 </div>
 
@@ -275,6 +508,8 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
                     </aside>
                 </div>
             </div>
+
+            {pratinjau && <PreviewModal slug={course.slug} pratinjau={pratinjau} onClose={() => setPratinjau(null)} />}
         </div>
     );
 }
@@ -307,7 +542,191 @@ function Spec({ label, value }: { label: string; value: string }) {
     );
 }
 
-function CurriculumRow({ index, section }: { index: number; section: Bab }) {
+/** Form ulasan (upsert) untuk peserta yang sudah mendaftar; sukses → muat ulang halaman. */
+function ReviewForm({ courseId }: { courseId: number }) {
+    const [rating, setRating] = useState(0);
+    const [teks, setTeks] = useState('');
+    const [mengirim, setMengirim] = useState(false);
+    const [galat, setGalat] = useState('');
+
+    const kirim = async () => {
+        setMengirim(true);
+        setGalat('');
+        try {
+            await mintaJson('/api/reviews', {
+                method: 'POST',
+                body: JSON.stringify({
+                    course_id: courseId,
+                    rating,
+                    ...(teks.trim() ? { review: teks.trim() } : {}),
+                }),
+            });
+            toast.success('Ulasan tersimpan, terima kasih!');
+            setRating(0);
+            setTeks('');
+            router.reload();
+        } catch (e) {
+            const pesan = pesanGalat(e);
+            setGalat(pesan);
+            toast.error(pesan);
+        } finally {
+            setMengirim(false);
+        }
+    };
+
+    return (
+        <div className="mb-6 rounded-[12px] border border-dashed border-[#d4dced] p-4">
+            <p className="mb-2 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                Tulis ulasan Anda
+            </p>
+            <div className="mb-2 flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                        key={n}
+                        type="button"
+                        onClick={() => setRating(n)}
+                        aria-label={`Beri ${n} bintang`}
+                        className={cn(
+                            'text-2xl transition',
+                            n <= rating ? 'text-amber-500' : 'text-[#d4dced] hover:text-amber-300',
+                        )}
+                    >
+                        ★
+                    </button>
+                ))}
+            </div>
+            <Textarea
+                rows={3}
+                value={teks}
+                onChange={(e) => setTeks(e.target.value)}
+                placeholder="Bagaimana pengalaman belajar Anda? (opsional)"
+            />
+            {galat && (
+                <p role="alert" className="mt-2 text-sm font-semibold text-[#b00020]">
+                    {galat}
+                </p>
+            )}
+            <div className="mt-2 flex items-center gap-3">
+                <Button onClick={() => void kirim()} disabled={mengirim || rating === 0} className="text-xs">
+                    {mengirim ? 'Menyimpan…' : 'Kirim Ulasan'}
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+/** Media kursus: video promosi (bila ada) dan thumbnail dalam satu track geser. */
+function CourseMedia({ title, videoUrl, thumbnailUrl }: { title: string; videoUrl?: string; thumbnailUrl?: string }) {
+    const track = useRef<HTMLDivElement>(null);
+    const video = useRef<HTMLVideoElement>(null);
+    const [active, setActive] = useState(0);
+    const count = Number(Boolean(videoUrl)) + Number(Boolean(thumbnailUrl));
+    if (!count) return null;
+    const goTo = (index: number) => {
+        const el = track.current;
+        if (el) el.scrollTo({ left: index * el.clientWidth, behavior: 'instant' });
+    };
+    return (
+        <div role="region" aria-label="Pratinjau kursus" className="relative overflow-hidden">
+            <div
+                ref={track}
+                tabIndex={count > 1 ? 0 : undefined}
+                className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        goTo(Math.max(0, Math.min(count - 1, active + (e.key === 'ArrowRight' ? 1 : -1))));
+                    }
+                }}
+                onScroll={(e) => {
+                    const index = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth);
+                    setActive(index);
+                    if (index > 0) video.current?.pause();
+                }}
+            >
+                {videoUrl && (
+                    <div className="aspect-[16/9] w-full shrink-0 snap-center bg-black">
+                        <video
+                            ref={video}
+                            aria-label="Video pengenalan kursus"
+                            autoPlay
+                            muted
+                            controls
+                            playsInline
+                            preload="metadata"
+                            poster={thumbnailUrl}
+                            src={videoUrl}
+                            className="h-full w-full object-contain"
+                        />
+                    </div>
+                )}
+                {thumbnailUrl && (
+                    <img
+                        src={thumbnailUrl}
+                        alt={title}
+                        className="aspect-[16/9] w-full shrink-0 snap-center object-cover"
+                    />
+                )}
+            </div>
+            {count > 1 && (
+                <>
+                    <button
+                        type="button"
+                        aria-label="Media sebelumnya"
+                        disabled={active === 0}
+                        onClick={() => goTo(active - 1)}
+                        className="absolute top-1/2 left-2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-xl text-white disabled:invisible"
+                    >
+                        ‹
+                    </button>
+                    <button
+                        type="button"
+                        aria-label="Media berikutnya"
+                        disabled={active === count - 1}
+                        onClick={() => goTo(active + 1)}
+                        className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-xl text-white disabled:invisible"
+                    >
+                        ›
+                    </button>
+                    <div className="absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5">
+                        {Array.from({ length: count }, (_, index) => (
+                            <button
+                                key={index}
+                                type="button"
+                                aria-label={index === 0 ? 'Tampilkan video promosi' : 'Tampilkan gambar kursus'}
+                                aria-pressed={active === index}
+                                onClick={() => goTo(index)}
+                                className="grid size-2 place-items-center"
+                            >
+                                <span
+                                    className={cn(
+                                        'h-[3px] w-[3px] rounded-full',
+                                        active === index ? 'bg-white' : 'bg-white/40',
+                                    )}
+                                />
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
+function CurriculumRow({
+    index,
+    section,
+    courseId,
+    terdaftar,
+    onPreview,
+}: {
+    index: number;
+    section: Bab;
+    courseId: number;
+    terdaftar: boolean;
+    onPreview: (lecture: CourseLecture) => void;
+}) {
     const [open, setOpen] = useState(index === 1);
     const all = [...section.subsections.flatMap((s) => s.lectures), ...section.lectures];
     const total = all.reduce((a, l) => a + l.durationSec, 0);
@@ -315,26 +734,42 @@ function CurriculumRow({ index, section }: { index: number; section: Bab }) {
         section.subsections.slice(0, i).reduce((a, s2) => a + s2.lectures.length, 0),
     );
     const directOffset = section.subsections.reduce((a, s) => a + s.lectures.length, 0);
-    const row = (l: CourseLecture, li: number) => (
-        <li key={l.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:flex-nowrap sm:gap-3">
-            <span className="w-16 shrink-0 font-mono text-[10px] text-[#556475]">
-                T{String(index).padStart(2, '0')}·L{String(li + 1).padStart(2, '0')}
-            </span>
-            <span className="order-first w-full min-w-0 break-words font-medium sm:order-none sm:w-auto sm:flex-1">
-                {l.title}
-            </span>
-            {l.isPreview && <Chip tone="brand">▶ PRATINJAU</Chip>}
-            <Chip tone={l.lectureType === 'quiz' ? 'violet' : 'gray'}>
-                {l.lectureType === 'quiz'
-                    ? 'KUIS'
-                    : l.lectureType === 'file'
-                      ? 'PDF'
-                      : l.lectureType === 'video'
-                        ? 'VIDEO'
-                        : 'ARTIKEL'}
-            </Chip>
-        </li>
-    );
+    const row = (l: CourseLecture, li: number) => {
+        const clickable = terdaftar || l.isPreview;
+        return (
+            <li
+                key={l.id}
+                className={cn(
+                    'flex flex-wrap items-center gap-2 px-4 py-3 text-sm sm:flex-nowrap sm:gap-3',
+                    clickable && 'cursor-pointer hover:bg-[#ebeffa]/60',
+                )}
+                onClick={
+                    terdaftar
+                        ? () => router.visit(`/belajar/${courseId}?lecture=${l.id}`)
+                        : l.isPreview
+                          ? () => onPreview(l)
+                          : undefined
+                }
+            >
+                <span className="w-16 shrink-0 font-mono text-[10px] text-[#556475]">
+                    T{String(index).padStart(2, '0')}·L{String(li + 1).padStart(2, '0')}
+                </span>
+                <span className="order-first w-full min-w-0 font-medium break-words sm:order-none sm:w-auto sm:flex-1">
+                    {l.title}
+                </span>
+                {l.isPreview && !terdaftar && <Chip tone="brand">▶ PRATINJAU</Chip>}
+                <Chip tone={l.lectureType === 'quiz' ? 'violet' : 'gray'}>
+                    {l.lectureType === 'quiz'
+                        ? 'KUIS'
+                        : l.lectureType === 'file'
+                          ? 'PDF'
+                          : l.lectureType === 'video'
+                            ? 'VIDEO'
+                            : 'ARTIKEL'}
+                </Chip>
+            </li>
+        );
+    };
     return (
         <div className="overflow-hidden rounded-[12px] border border-[#e6e3f1]">
             <button
@@ -346,7 +781,7 @@ function CurriculumRow({ index, section }: { index: number; section: Bab }) {
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#eef2ff] font-mono text-xs font-bold text-[#2f57ef]">
                     S{index}
                 </span>
-                <span className="min-w-0 flex-1 break-words font-bold">{section.title}</span>
+                <span className="min-w-0 flex-1 font-bold break-words">{section.title}</span>
                 <span className="order-last w-full font-mono text-[11px] text-[#556475] sm:order-none sm:w-auto">
                     {all.length} materi{total ? ` · ${Math.round(total / 60)}m` : ''}
                 </span>
@@ -378,6 +813,127 @@ function CurriculumRow({ index, section }: { index: number; section: Bab }) {
                     )}
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Pratinjau materi lewat modal ala halaman lama (video, artikel, atau berkas). */
+function PreviewModal({
+    slug,
+    pratinjau,
+    onClose,
+}: {
+    slug: string;
+    pratinjau: { id: number; title: string };
+    onClose: () => void;
+}) {
+    const [materi, setMateri] = useState<PratinjauMateri | null>(null);
+    const [galat, setGalat] = useState('');
+
+    useEffect(() => {
+        let batal = false;
+        mintaJson<PratinjauMateri>(`/api/courses/${encodeURIComponent(slug)}/lectures/${pratinjau.id}/preview`)
+            .then((hasil) => {
+                if (!batal) setMateri(hasil);
+            })
+            .catch((e) => {
+                if (!batal) setGalat(pesanGalat(e));
+            });
+        return () => {
+            batal = true;
+        };
+    }, [slug, pratinjau.id]);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+
+    // Fragmen `#toolbar=0` menyembunyikan toolbar viewer PDF saat unduh dinonaktifkan.
+    const fileSrc =
+        materi?.lecture_type === 'file' && materi.material_url
+            ? `${materi.material_url}${materi.material_downloadable ? '' : '#toolbar=0&navpanes=0&scrollbar=1'}`
+            : null;
+
+    return (
+        <div
+            className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
+            onClick={onClose}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Pratinjau ${pratinjau.title}`}
+        >
+            <div
+                className="w-full max-w-3xl overflow-hidden rounded-[12px] bg-white shadow-xl"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex items-center justify-between border-b border-[#e6e3f1] px-4 py-3">
+                    <p className="truncate text-sm font-bold">
+                        <Chip tone="brand" className="mr-2">
+                            PRATINJAU
+                        </Chip>
+                        {pratinjau.title}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup pratinjau"
+                        className="font-mono text-xs text-[#556475] underline"
+                    >
+                        tutup ✕
+                    </button>
+                </div>
+                {galat ? (
+                    <div className="grid aspect-video w-full place-content-center bg-black px-6 text-center text-sm text-white/70">
+                        {galat}
+                    </div>
+                ) : !materi ? (
+                    <div className="aspect-video w-full animate-pulse bg-black" />
+                ) : materi.lecture_type === 'video' && materi.video_url ? (
+                    <video
+                        key={materi.id}
+                        src={materi.video_url}
+                        controls
+                        autoPlay
+                        className="aspect-video w-full bg-black"
+                    />
+                ) : materi.lecture_type === 'article' ? (
+                    <div className="max-h-[70vh] overflow-y-auto px-6 py-6">
+                        <div
+                            className={KELAS_ARTIKEL}
+                            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(materi.body ?? '') }}
+                        />
+                    </div>
+                ) : materi.lecture_type === 'file' && fileSrc ? (
+                    <div className="px-6 py-4">
+                        {materi.material_downloadable && materi.material_url ? (
+                            <div className="mb-3 flex items-center justify-between gap-3">
+                                <p className="truncate text-sm font-bold">{materi.material_name || 'Materi'}</p>
+                                <a href={materi.material_url} target="_blank" rel="noreferrer">
+                                    <Button size="sm" className="text-xs">
+                                        ⬇ Unduh Materi
+                                    </Button>
+                                </a>
+                            </div>
+                        ) : (
+                            <p className="mb-3 text-center text-sm font-bold">{materi.material_name || 'Materi'}</p>
+                        )}
+                        <iframe
+                            src={fileSrc}
+                            title={materi.material_name || 'Pratinjau materi'}
+                            onContextMenu={materi.material_downloadable ? undefined : (e) => e.preventDefault()}
+                            className="h-[60vh] w-full rounded-lg border border-[#e6e3f1] bg-white"
+                        />
+                    </div>
+                ) : (
+                    <div className="grid aspect-video w-full place-content-center bg-black text-center text-sm text-white/70">
+                        Pratinjau tidak tersedia.
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

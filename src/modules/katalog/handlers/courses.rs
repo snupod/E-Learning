@@ -198,8 +198,10 @@ pub struct PratinjauDto {
     pub title: String,
     pub lecture_type: String,
     pub video_key: Option<String>,
+    pub video_url: Option<String>,
     pub body: Option<String>,
     pub material_key: Option<String>,
+    pub material_url: Option<String>,
     pub material_name: Option<String>,
     pub material_downloadable: Option<bool>,
 }
@@ -293,7 +295,10 @@ pub async fn show(
     }))
 }
 
-pub async fn preview(Params((slug, lecture_id)): Params<(String, u64)>) -> laravel::Result<Json<PratinjauDto>> {
+pub async fn preview(
+    penyimpan: Inject<dyn Penyimpan>,
+    Params((slug, lecture_id)): Params<(String, u64)>,
+) -> laravel::Result<Json<PratinjauDto>> {
     let hasil = actions::pratinjau_lecture(&slug, lecture_id)
         .await
         .map_err(ke_galat_framework)?;
@@ -302,23 +307,30 @@ pub async fn preview(Params((slug, lecture_id)): Params<(String, u64)>) -> larav
             lecture_id,
             judul,
             video_key,
-        } => PratinjauDto {
-            id: lecture_id,
-            title: judul,
-            lecture_type: "video".to_owned(),
-            video_key: Some(video_key),
-            body: None,
-            material_key: None,
-            material_name: None,
-            material_downloadable: None,
-        },
+        } => {
+            let video_url = tautan_media(&*penyimpan, &video_key).await;
+            PratinjauDto {
+                id: lecture_id,
+                title: judul,
+                lecture_type: "video".to_owned(),
+                video_key: Some(video_key),
+                video_url,
+                body: None,
+                material_key: None,
+                material_url: None,
+                material_name: None,
+                material_downloadable: None,
+            }
+        }
         actions::PratinjauLecture::Artikel { lecture_id, judul, isi } => PratinjauDto {
             id: lecture_id,
             title: judul,
             lecture_type: "article".to_owned(),
             video_key: None,
+            video_url: None,
             body: Some(isi),
             material_key: None,
+            material_url: None,
             material_name: None,
             material_downloadable: None,
         },
@@ -328,16 +340,21 @@ pub async fn preview(Params((slug, lecture_id)): Params<(String, u64)>) -> larav
             material_key,
             material_name,
             boleh_unduh,
-        } => PratinjauDto {
-            id: lecture_id,
-            title: judul,
-            lecture_type: "file".to_owned(),
-            video_key: None,
-            body: None,
-            material_key: Some(material_key),
-            material_name: Some(material_name),
-            material_downloadable: Some(boleh_unduh),
-        },
+        } => {
+            let material_url = tautan_media(&*penyimpan, &material_key).await;
+            PratinjauDto {
+                id: lecture_id,
+                title: judul,
+                lecture_type: "file".to_owned(),
+                video_key: None,
+                video_url: None,
+                body: None,
+                material_key: Some(material_key),
+                material_url,
+                material_name: Some(material_name),
+                material_downloadable: Some(boleh_unduh),
+            }
+        }
     };
     Ok(Json(dto))
 }
