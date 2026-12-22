@@ -94,8 +94,22 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     baris media via kontrak `PendaftarMedia`, email best-effort, jadwal tiap
     menit + command `certificates:render`. Verifikasi pasca-merge: belajar 45,
     media 20, media_http 7, pembayaran 39, batas_modul 12, batas_framework 3
-    lulus; 0 gagal.
-- Agen yang masih berjalan: kontrak `PencatatStatistikKursus` dan paritas UI.
+    lulus; 0 gagal. Suite penuh di worktree agen: 428 lulus, 0 gagal.
+  - `kontrak-statistik` (commit `de21764`): kontrak kernel
+    `PencatatStatistikKursus` (operasi terpisah siswa/rating) + adaptor katalog;
+    `hitung_ulang_counter` memakai `PerubahanCounter` sehingga penulis siswa dan
+    rating tidak saling menimpa. Merge menyelesaikan konflik di `app.rs`,
+    `adaptor/mod.rs`, `kernel/kontrak/mod.rs`, `belajar/actions.rs`.
+    Verifikasi pasca-merge: kontrak_statistik 4, batas_modul 12, belajar 45,
+    sosial 18; clippy bersih.
+  - `ui-paritas` (commit `d170723`): 33 file frontend (UI kit Panel/Chip,
+    Stamp, DataTable, ConfirmDialog, CurrencyInput, Alert, Toaster; Header
+    dengan dropdown Produk dan pencarian; Footer; AuthLayout; halaman
+    Public/Admin/Mentor/Pembayaran/Belajar selaras UI lama). Merge bersih;
+    verifikasi pasca-merge: npm typecheck/lint hijau dan 18 test web Rust
+    lulus (welcome, katalog, pembayaran, pengaturan, belajar, identitas).
+- Agen yang masih berjalan: layout panel pasca-login (`ui-panel`, worktree
+  terpisah dari `main` terbaru).
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
   dilakukan; toast notifikasi dan penyimpanan posisi YouTube belum diport.
 - Tabel TUGAS "Paritas web lanjutan" tetap `Berjalan` sampai uji manual itu.
