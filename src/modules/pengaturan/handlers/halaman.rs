@@ -14,6 +14,7 @@ use super::audit::SaringanAuditQuery;
 use super::hasil;
 use super::kontak::KirimKontak;
 use crate::http::middleware::{PeranMinimum, require_role};
+use crate::kernel::hasil::HasilProses;
 use crate::modules::identitas::models::{Role, User};
 
 /// Masukan simpan halaman admin (padanan `upsertPageSchema` lama).
@@ -77,6 +78,11 @@ pub async fn ketentuan() -> laravel::Result<Page> {
     tampil_site("ketentuan").await
 }
 
+/// GET /tentang-kami — halaman Tentang Kami.
+pub async fn tentang_kami() -> laravel::Result<Page> {
+    tampil_site("tentang-kami").await
+}
+
 /// GET /hubungi-kami — formulir kontak publik.
 pub async fn tampil_kontak() -> Page {
     inertia::render("Public/Contact", props! {})
@@ -137,10 +143,48 @@ pub async fn daftar_audit_web(
     ))
 }
 
+/// GET /admin/halaman (admin) — daftar halaman situs untuk diedit.
+pub async fn daftar_halaman_web(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    if user.role != Role::Admin {
+        return Err(laravel::abort_with(403, "Hanya admin yang dapat melakukan aksi ini"));
+    }
+    let halaman = hasil(actions::daftar_halaman_admin().await)?;
+    Ok(inertia::render("Admin/Halaman", props! { halaman }))
+}
+
+/// PATCH /admin/halaman/{slug} (admin) — simpan judul/isi halaman lalu kembali.
+pub async fn simpan_halaman_web(
+    Authenticated(aktor): Authenticated<User>,
+    Params(slug): Params<String>,
+    Valid(form): Valid<SimpanHalaman>,
+) -> laravel::Result<Redirect> {
+    if aktor.role != Role::Admin {
+        return Err(laravel::abort_with(403, "Hanya admin yang dapat melakukan aksi ini"));
+    }
+    match actions::simpan_halaman(
+        &slug,
+        &form.title,
+        &form.content,
+        Some(aktor.id),
+        aktor.role.sebagai_str(),
+    )
+    .await
+    {
+        HasilProses::Sukses(halaman) => {
+            Ok(Redirect::to("/admin/halaman").with("success", format!("Halaman {} disimpan.", halaman.slug)))
+        }
+        HasilProses::DenganPeringatan { nilai, .. } => {
+            Ok(Redirect::to("/admin/halaman").with("success", format!("Halaman {} disimpan.", nilai.slug)))
+        }
+        HasilProses::Gagal(galat) => Ok(Redirect::to("/admin/halaman").with("error", galat.to_string())),
+    }
+}
+
 /// Rute halaman Inertia pengaturan untuk ditempel ke grup `web` oleh integrator.
 pub fn routes_halaman(route: &mut Router) {
     route.get("/privasi", privasi);
     route.get("/ketentuan", ketentuan);
+    route.get("/tentang-kami", tentang_kami);
     route.get("/hubungi-kami", tampil_kontak);
     route
         .post("/hubungi-kami", kirim_kontak_web)
@@ -149,6 +193,8 @@ pub fn routes_halaman(route: &mut Router) {
     route
         .middleware((Authenticate, require_role(PeranMinimum::Admin)))
         .group(|route| {
+            route.get("/admin/halaman", daftar_halaman_web);
+            route.patch("/admin/halaman/{slug}", simpan_halaman_web);
             route.get("/admin/audit-logs", daftar_audit_web);
         });
 }

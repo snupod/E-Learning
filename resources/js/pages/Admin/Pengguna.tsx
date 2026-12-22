@@ -4,6 +4,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
 import { formatTanggal } from '../../lib/utils';
+import { AdminNav } from './KursusModerasi';
 
 type Role = 'student' | 'mentor' | 'admin';
 
@@ -78,6 +79,7 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
 
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">
+            <AdminNav active="pengguna" />
             <h1 className="text-3xl font-extrabold tracking-tight">Daftar Pengguna</h1>
             <p className="mt-2 text-sm text-[#556475]">{total} pengguna terdaftar.</p>
 

@@ -1,3 +1,4 @@
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -190,4 +191,24 @@ pub async fn admin_all(
         page,
         limit,
     }))
+}
+
+/// GET /admin/sertifikat (admin) — halaman Inertia semua sertifikat dengan pemilik.
+pub async fn tampil_admin_sertifikat(
+    user: Authenticated<User>,
+    Query(saringan): Query<PaginasiSertifikat>,
+) -> laravel::Result<Page> {
+    let Authenticated(me) = user;
+    let page = saringan.page.unwrap_or(1).clamp(1, 500);
+    let limit = saringan.limit.unwrap_or(50).clamp(1, 100);
+    let (rows, total) = actions::daftar_semua_sertifikat(&pelaku_admin(&me), page, limit)
+        .await
+        .map_err(ke_galat_framework)?;
+    let daftar = DaftarSertifikatAdminDto {
+        items: rows.iter().map(sertifikat_admin_dto).collect(),
+        total,
+        page,
+        limit,
+    };
+    Ok(inertia::render("Admin/Sertifikat", props! { daftar }))
 }

@@ -72,7 +72,7 @@ async fn sukses_home_menampilkan_unggulan_dan_terbaru(app: Application) -> larav
             kursus
                 .equals("title", "Kursus Unggulan Uji")
                 .equals("featured", true)
-                .equals("mentorName", "Mentor")
+                .equals("mentorName", mentor.name.clone())
                 .etc()
         })
         .first("terbaru", |kursus| kursus.equals("title", "Kursus Terbaru Uji").etc())

@@ -19,12 +19,22 @@ use super::domain::{
 use super::models::{
     Article, Category, Coupon, CouponCourse, Course, Lecture, Quiz, QuizQuestion, Section, SubSection,
 };
+use crate::events::KursusBerubah;
 use crate::kernel::galat::{Galat, JenisGalat};
 
 type Hasil<T> = Result<T, Galat>;
 
 fn sistem(galat: laravel::Error) -> Galat {
     Galat::baru(JenisGalat::Sistem, galat.to_string())
+}
+
+/// Beri tahu pendengar perubahan kursus (sinkron pencarian) tanpa menunggu.
+/// Kegagalan penjadwalan hanya dicatat; reindex berkala tetap berjalan.
+fn kabari_kursus_berubah(course_id: u64) {
+    let event = KursusBerubah { course_id };
+    if let Err(galat) = event.dispatch_background() {
+        tracing::warn!(%galat, course_id, "gagal menjadwalkan sinkron pencarian");
+    }
 }
 
 fn tidak_valid(pesan: impl Into<String>) -> Galat {
@@ -101,6 +111,7 @@ async fn simpan_transisi(course: &mut Course, transisi: &TransisiKursus) -> Hasi
     course.status = status;
     course.status_before_archived = sebelum;
     course.rejection_note = catatan;
+    kabari_kursus_berubah(course.id);
     Ok(course.clone())
 }
 
@@ -414,7 +425,7 @@ pub async fn buat_kursus(pelaku: &Pelaku, input: KursusBaru) -> Hasil<Course> {
     let slug = slug_kursus_unik(&basis, None).await?;
     let learnings = Json(input.learnings);
     let requirements = Json(input.requirements);
-    create!(Course {
+    let kursus = create!(Course {
         title: input.title,
         slug,
         summary: input.summary,
@@ -430,7 +441,9 @@ pub async fn buat_kursus(pelaku: &Pelaku, input: KursusBaru) -> Hasil<Course> {
         category_id: input.category_id,
     })
     .await
-    .map_err(sistem)
+    .map_err(sistem)?;
+    kabari_kursus_berubah(kursus.id);
+    Ok(kursus)
 }
 
 pub async fn daftar_kursus_milik(
@@ -554,13 +567,16 @@ pub async fn ubah_kursus(pelaku: &Pelaku, id: u64, tambal: TambalKursus) -> Hasi
     course.requirements = requirements_baru;
     course.status = status_baru;
     course.rejection_note = rejection_note_baru;
+    kabari_kursus_berubah(course.id);
     Ok(course)
 }
 
 pub async fn hapus_kursus(pelaku: &Pelaku, id: u64) -> Hasil<()> {
     let course = ambil_milik(id, pelaku, false).await?;
     boleh_hapus_sebagai_mentor(status_kursus(&course), course.students_count)?;
-    course.delete().await.map_err(sistem)
+    course.delete().await.map_err(sistem)?;
+    kabari_kursus_berubah(id);
+    Ok(())
 }
 
 pub async fn duplikat_kursus(pelaku: &Pelaku, id: u64) -> Hasil<Course> {
@@ -640,6 +656,7 @@ pub async fn duplikat_kursus(pelaku: &Pelaku, id: u64) -> Hasil<Course> {
         .map_err(sistem)?;
         salin_kuis_lecture(lecture.id, copy.id).await?;
     }
+    kabari_kursus_berubah(salinan.id);
     Ok(salinan)
 }
 
@@ -939,6 +956,7 @@ pub async fn tolak_kursus(id: u64, catatan: &str) -> Hasil<Course> {
     .map_err(sistem)?;
     course.status = status;
     course.rejection_note = rejection_note;
+    kabari_kursus_berubah(course.id);
     Ok(course)
 }
 
@@ -946,6 +964,7 @@ pub async fn tandai_unggulan(id: u64, featured: bool) -> Hasil<Course> {
     let mut course = ambil_kursus(id).await?;
     update!(course { featured }).await.map_err(sistem)?;
     course.featured = featured;
+    kabari_kursus_berubah(course.id);
     Ok(course)
 }
 
@@ -967,6 +986,7 @@ pub async fn hitung_ulang_counter(id: u64, jumlah_siswa: i64, rating_rata: f64, 
     course.students_count = students_count;
     course.rating_avg = rating_avg;
     course.rating_count = rating_count;
+    kabari_kursus_berubah(course.id);
     Ok(course)
 }
 

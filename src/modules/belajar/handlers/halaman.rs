@@ -381,17 +381,23 @@ pub async fn learn(
         })
         .collect();
 
-    let progres = match actions::ambil_progres(me.id, course_id).await {
-        Ok(l) => ProgresDto {
-            percent: l.percent,
-            done: l.done,
-            total: l.total,
-        },
-        Err(_) => ProgresDto {
-            percent: 0,
-            done: 0,
-            total: view.daftar_item.len() as i64,
-        },
+    let (progres, positions) = match actions::ambil_progres(me.id, course_id).await {
+        Ok(l) => (
+            ProgresDto {
+                percent: l.percent,
+                done: l.done,
+                total: l.total,
+            },
+            l.positions.clone(),
+        ),
+        Err(_) => (
+            ProgresDto {
+                percent: 0,
+                done: 0,
+                total: view.daftar_item.len() as i64,
+            },
+            std::collections::HashMap::new(),
+        ),
     };
 
     let terakhir = actions::enrollment_saya(me.id, course_id)
@@ -498,6 +504,7 @@ pub async fn learn(
             tugas,
             catatan_aktif,
             catatan_daftar,
+            positions,
         },
     ))
 }
@@ -793,5 +800,8 @@ pub fn routes_halaman(route: &mut Router) {
         route
             .get("/mentor/peserta", peserta_mentor)
             .middleware(require_role(PeranMinimum::Mentor));
+        route.middleware(require_role(PeranMinimum::Admin)).group(|route| {
+            route.get("/admin/sertifikat", super::certificates::tampil_admin_sertifikat);
+        });
     });
 }

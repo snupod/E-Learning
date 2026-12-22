@@ -1,10 +1,12 @@
 //! Feature test halaman web katalog: `GET /courses` publik render props.
 //! Memakai registrasi aplikasi nyata (`src/routes/web.rs`).
 
+use app::events::KursusBerubah;
 use app::modules::identitas::models::{Role, User};
-use app::modules::katalog::models::{Category, Course};
+use app::modules::katalog::models::{Category, Coupon, Course};
 use app::modules::sosial::models::Review;
 use laravel::db::Json;
+use laravel::event;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -137,6 +139,100 @@ async fn sukses_katalog_web_kupon_store_redirect(app: Application) -> laravel::R
 
     app.assert_database_has("coupons", json!({ "code": "WEB10", "mentor_id": mentor.id }))
         .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_katalog_web_admin_kupon_daftar_buat_ubah_hapus(app: Application) -> laravel::Result<()> {
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+
+    app.get("/admin/kupon")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Kupon")
+        .has("coupons")
+        .has("mentors")
+        .has("courses");
+
+    app.post("/admin/kupon")
+        .acting_as(&admin)
+        .form([
+            ("code", "ADMINWEB10"),
+            ("discount_type", "percent"),
+            ("discount_value", "10"),
+            ("max_uses", "5"),
+        ])
+        .await
+        .assert_redirect_to("/admin/kupon");
+
+    app.assert_database_has("coupons", json!({ "code": "ADMINWEB10", "mentor_id": admin.id }))
+        .await;
+
+    let kupon = Coupon::query()
+        .filter(Coupon::code.eq("ADMINWEB10"))
+        .first()
+        .await?
+        .expect("kupon uji harus ada");
+
+    app.patch(format!("/admin/kupon/{}", kupon.id))
+        .acting_as(&admin)
+        .json(json!({ "is_active": false }))
+        .await
+        .assert_redirect_to("/admin/kupon");
+
+    app.assert_database_has("coupons", json!({ "code": "ADMINWEB10", "is_active": false }))
+        .await;
+
+    app.delete(format!("/admin/kupon/{}", kupon.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/kupon");
+
+    app.assert_database_missing("coupons", json!({ "code": "ADMINWEB10" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_katalog_web_ubah_kursus_mengirim_event_pencarian(app: Application) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let kategori = create!(Category {
+        name: "Pengujian Event",
+        slug: format!("pengujian-event-{}", mentor.id),
+        description: "Kategori uji event pencarian",
+    })
+    .await?;
+    let kursus = create!(Course {
+        title: "Kursus Event Uji",
+        slug: format!("kursus-event-uji-{}", mentor.id),
+        summary: "Ringkasan kursus event uji",
+        description: "Deskripsi kursus event uji halaman web yang cukup panjang.",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "draft",
+        mentor_id: mentor.id,
+        category_id: kategori.id,
+        ..
+    })
+    .await?;
+
+    // Event palsu mencegah pendengar menyentuh Elasticsearch saat test.
+    let events = event::fake();
+
+    app.patch(format!("/mentor/courses/{}", kursus.id))
+        .acting_as(&mentor)
+        .json(json!({ "summary": "Ringkasan baru untuk sinkron pencarian" }))
+        .await
+        .assert_redirect();
+
+    events.assert_dispatched_where::<KursusBerubah>(|e| e.course_id == kursus.id);
 
     Ok(())
 }

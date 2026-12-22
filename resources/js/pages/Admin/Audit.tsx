@@ -3,6 +3,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
+import { AdminNav } from './KursusModerasi';
 
 interface AuditItem {
     id: number;
@@ -50,6 +51,7 @@ export default function Audit({ audit, filters }: AuditProps) {
 
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">
+            <AdminNav active="audit" />
             <h1 className="text-3xl font-extrabold tracking-tight">Log Aktivitas (Audit)</h1>
             <p className="mt-2 text-sm text-[#556475]">{total} entri tercatat.</p>
 

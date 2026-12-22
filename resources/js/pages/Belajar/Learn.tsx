@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import DOMPurify from 'dompurify';
 import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, PlayCircle } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Header } from '../../components/Header';
 import { Button } from '../../components/ui/button';
@@ -698,6 +698,7 @@ function Learn({
     tugas,
     catatan_aktif,
     catatan_daftar,
+    positions,
 }: {
     course: Kursus;
     curriculum: Bab[];
@@ -706,10 +707,33 @@ function Learn({
     tugas: Tugas[];
     catatan_aktif: string | null;
     catatan_daftar: Catatan[];
+    positions: Record<number, number>;
 }) {
     const selesaiForm = useForm({});
     const [tabSidebar, setTabSidebar] = useState<'kurikulum' | 'catatan'>('kurikulum');
     const youtube = lecture ? embedYoutube(lecture.video_key) : null;
+    const posisiTersimpan = useRef(0);
+
+    /**
+     * Simpan posisi tonton ke API (maks tiap 10 detik seperti frontend lama).
+     * Posisi 0 dikirim sekali saat mulai agar server mencatat waktu mulai;
+     * server sendiri yang menolak lompatan waktu atau kecepatan dipercepat.
+     */
+    const simpanPosisi = (video: HTMLVideoElement, selesai = false) => {
+        if (!lecture) return;
+        const posisi = selesai ? Math.ceil(video.currentTime) : Math.floor(video.currentTime);
+        if (!selesai && posisi === posisiTersimpan.current) return;
+        if (!selesai && posisi > 0 && posisi - posisiTersimpan.current < 10) return;
+        posisiTersimpan.current = posisi;
+        void jSon(`/api/enrollments/${course.id}/lectures/${lecture.id}/position`, {
+            method: 'POST',
+            body: JSON.stringify({
+                position_sec: posisi,
+                duration_sec: Math.floor(video.duration || 0),
+                finished: selesai,
+            }),
+        }).catch(() => undefined);
+    };
 
     const buka = (id: number) => {
         router.get(`/belajar/${course.id}`, { lecture: id }, { preserveScroll: true });
@@ -864,6 +888,24 @@ function Learn({
                                             playsInline
                                             className="aspect-video w-full rounded-xl bg-black"
                                             src={lecture.video_url}
+                                            onLoadedMetadata={(e) => {
+                                                const video = e.currentTarget;
+                                                const mulai = positions[lecture.id] ?? 0;
+                                                posisiTersimpan.current = mulai;
+                                                if (mulai > 0 && mulai < video.duration - 2) {
+                                                    video.currentTime = mulai;
+                                                } else {
+                                                    simpanPosisi(video);
+                                                }
+                                            }}
+                                            onRateChange={(e) => {
+                                                // Paritas lama: pemutaran selalu kecepatan normal.
+                                                if (e.currentTarget.playbackRate !== 1) {
+                                                    e.currentTarget.playbackRate = 1;
+                                                }
+                                            }}
+                                            onTimeUpdate={(e) => simpanPosisi(e.currentTarget)}
+                                            onEnded={(e) => simpanPosisi(e.currentTarget, true)}
                                         />
                                     ) : (
                                         <p className="text-sm text-[#556475]">Video belum tersedia.</p>

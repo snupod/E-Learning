@@ -1,0 +1,92 @@
+# Lanjutan migrasi: lingkungan lokal + sisa perpindahan (2026-12-22)
+
+Tujuan sesi: melanjutkan perpindahan dari repo lama `D:\Project\E-Learning-old`
+ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
+
+## Lingkungan
+
+- Mesin ini tidak punya Docker di Windows, tetapi WSL `podman` menyala dengan
+  container: `mariadb` (:3306), `redis` (:6379), `elasticsearch` 8.17
+  (:9200, tanpa security), `mailpit` (:1025/:8025), `rustfs` (:9000-9001).
+  Port di-relay ke Windows oleh `wslrelay`, jadi `127.0.0.1` tetap dipakai.
+- Kredensial MariaDB lokal: `root` / `rootpassword`; database `lms` dan
+  `lms_test` sudah ada.
+- `.env` diarahkan ke layanan lokal (sebelumnya menunjuk server demo
+  `109.123.235.168`): `DATABASE_URL`, `REDIS_URL` (+ DB 0 / cache DB 1),
+  `ES_NODE`, `ES_USERNAME`/`ES_PASSWORD` dikosongkan. `.env.testing` memang
+  sudah lokal sejak awal.
+- Verifikasi cepat: Elasticsearch menjawab di :9200, Redis `PONG`,
+  `cargo run -- migrate` melaporkan tidak ada migrasi tertunda.
+
+## Status
+
+- Baseline `cargo test` dijalankan dengan layanan lokal: semua suite `ok`
+  (tidak ada FAILED di log).
+- **Batch 1 selesai & terverifikasi:** rute indeks `/admin` (sebelumnya 404
+  padahal login admin dan Header menautkannya) + halaman
+  `resources/js/pages/Admin/Dashboard.tsx` + `ADMIN_NAV` disatukan untuk 8
+  bagian (dashboard, kursus, kategori, artikel, pengguna, pembayaran, payout,
+  audit). Verifikasi: `cargo test --test guard_peran` 5/5 hijau (admin 200
+  `Admin/Dashboard`, siswa/mentor 403, tamu redirect), `cargo clippy
+  --all-targets -- -D warnings` bersih, `npm run types:check` dan
+  `npm run check` hijau.
+- **Batch 2 selesai & terverifikasi (halaman admin yang hilang):**
+  - `Admin/Halaman` (`GET /admin/halaman`, `PATCH /admin/halaman/{slug}`) —
+    memakai actions pengaturan yang sudah ada; test baru
+    `tests/pengaturan_web.rs` (2/2 hijau: admin daftar + simpan + halaman
+    publik ikut berubah, siswa 403, tamu redirect).
+  - `Admin/Kupon` (`GET/POST /admin/kupon`, `PATCH/DELETE /admin/kupon/{id}`)
+    dengan pemilihan pemilik mentor dan cakupan kursus; test baru di
+    `tests/katalog_web.rs` (4/4 hijau: daftar, buat, nonaktifkan, hapus).
+  - `ADMIN_NAV` kini memuat halaman, kupon, serta semua bagian admin; kartu di
+    dashboard diperbarui.
+- Inventaris sisa migrasi (modul API, halaman web, item "lanjutan" di
+  CATATAN) sudah dipetakan dari repo lama dan `TUGAS.md`.
+- **Batch 3 (kecil):** rute publik `/tentang-kami` (slug sudah ada di domain
+  pengaturan, rutenya belum) dan tautan footer "Cek Validasi Sertifikat"
+  diperbaiki dari `/verifikasi` (verifikasi email) ke `/verifikasi-sertifikat`.
+- **Batch 4:** `Admin/Sertifikat` (`GET /admin/sertifikat`) memakai ulang
+  `daftar_semua_sertifikat` + DTO admin yang sudah ada; test di
+  `tests/belajar_web.rs` (admin 200 dengan `daftar.total` dan pemilik,
+  non-admin 403).
+- **Batch 5:** halaman Learn kini menerima `positions` dan pemutar video
+  melanjutkan posisi tersimpan serta menyimpan tiap ±10 detik / saat selesai ke
+  `POST /api/enrollments/{course}/lectures/{lecture}/position` (endpoint yang
+  sudah ada). Kecepatan putar dipaksa 1× seperti lama. Belum diport: YouTube
+  (butuh YT API) dan penandaan selesai otomatis setelah video habis (tombol
+  "Tandai Selesai" tetap manual).
+- **Batch 6:** `NotificationCenter` diport ke `resources/js/components/`
+  (bell + badge, daftar, baca satu/semua, hapus, SSE satu koneksi dibagi semua
+  instance) dan dipasang di Header. Toast notifikasi belum diport; badge dan
+  daftar tetap diperbarui dari stream.
+- **Batch 7:** nama mentor asli menggantikan fallback `"Mentor"` di kartu
+  kursus, beranda/detail katalog, dan dokumen indeks pencarian. API publik
+  baru `identitas::actions::nama_pengguna(&[u64])` memuat nama sekali kueri
+  batch (`User::id.is_in`), dipakai katalog dan pencarian. Test `welcome`
+  diperbarui membandingkan nama mentor sebenarnya. Verifikasi Rust
+  (`cargo fmt`/clippy/test pencarian) dijalankan setelah batch ini.
+- **Batch 8:** sinkron pencarian reaktif. Event `KursusBerubah { course_id }`
+  (`src/events/`) dikirim `dispatch_background` dari setiap mutasi kursus di
+  katalog (buat, ubah, hapus, duplikat, semua transisi status lewat
+  `simpan_transisi`, tolak, unggulan, hitung ulang counter). Pendengar
+  `listeners::sinkron_kursus_pencarian` memanggil
+  `pencarian::actions::sinkronkan_satu_kursus`. Diverifikasi
+  `cargo run -- event:list` menampilkan pasangan event-pendengar, dan test
+  `katalog_web` (dengan `event::fake`) memastikan event terkirim saat kursus
+  diubah; 5/5 hijau.
+- **Verifikasi akhir:** seluruh `cargo test` hijau (42 suite, 0 gagal di log,
+  dijalankan ulang setelah batch terakhir), `cargo clippy --all-targets -- -D
+  warnings` bersih, `npm run check` hijau. Baris TUGAS "Paritas panel admin
+  web" ditandai Selesai.
+
+## Terblokir / lanjutan
+
+- Uji manual browser untuk simpan posisi video dan NotificationCenter belum
+  dilakukan; toast notifikasi dan penyimpanan posisi YouTube belum diport.
+- Tabel TUGAS "Paritas web lanjutan" tetap `Berjalan` sampai uji manual itu.
+- Sisa migrasi lain yang belum dikerjakan (dari inventaris): kontrak
+  `PencatatStatistikKursus` terpadu, job render PDF sertifikat + email,
+  tab transaksi siswa + unduh invoice, Google GIS, dan konversi data Mongo.
+- Batch berikutnya: paritas panel admin yang masih bolong (Sertifikat admin,
+  tab transaksi siswa) dan fitur web lain (NotificationCenter, simpan posisi
+  video di Learn, Google GIS).

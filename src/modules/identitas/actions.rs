@@ -14,6 +14,7 @@ use laravel::model::{create, update};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use super::domain;
@@ -973,6 +974,19 @@ pub async fn daftar_pengguna(
         page: halaman,
         limit: batas,
     })
+}
+
+/// Nama pengguna per id (satu kueri batch) untuk modul lain yang menampilkan
+/// pemilik data, misalnya nama mentor di kartu kursus.
+pub async fn nama_pengguna(ids: &[u64]) -> Hasil<HashMap<u64, String>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut unik = ids.to_vec();
+    unik.sort_unstable();
+    unik.dedup();
+    let rows = User::query().filter(User::id.is_in(unik)).get().await?;
+    Ok(rows.into_iter().map(|u| (u.id, u.name)).collect())
 }
 
 /// Ekspor CSV pengguna (paritas `exportCsv` lama): maks 5000 baris.

@@ -16,7 +16,7 @@ const COLUMNS: Array<{
     {
         title: 'Dukungan',
         links: [
-            { label: 'Cek Validasi Sertifikat', to: '/verifikasi' },
+            { label: 'Cek Validasi Sertifikat', to: '/verifikasi-sertifikat' },
             { label: 'Hubungi Kami', to: '/hubungi-kami' },
         ],
     },

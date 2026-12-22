@@ -17,16 +17,19 @@ async fn persiapan(
     Ok(())
 }
 
-/// Siapkan akun admin demo supaya aplikasi yang dipulihkan bisa langsung dipakai masuk.
+/// Siapkan akun demo tiap peran supaya aplikasi yang dipulihkan bisa langsung dipakai masuk.
 #[command("demo:akun")]
 async fn akun(console: &mut Console) -> laravel::Result<()> {
     crate::demo::akun::siapkan().await?;
 
-    console.success(format!(
-        "Akun demo siap: {} dengan sandi {}.",
-        crate::demo::akun::EMAIL,
-        crate::demo::akun::SANDI
-    ));
+    for akun in crate::demo::akun::DAFTAR_AKUN {
+        console.success(format!(
+            "Akun demo {} siap: {} dengan sandi {}.",
+            akun.peran.sebagai_str(),
+            akun.email,
+            crate::demo::akun::SANDI
+        ));
+    }
 
     Ok(())
 }

@@ -22,9 +22,11 @@ use super::domain::{
     SaringanFallback, UrutanEs, bangun_kueri_es, buat_dokumen, definisi_indeks, interval_valid_ms, nama_indeks_versi,
     normalisasi, saringan_fallback,
 };
+use crate::adaptor::galat::dari_galat_framework;
 use crate::config::pencarian::Pencarian;
 use crate::kernel::galat::{Galat, JenisGalat};
 use crate::kernel::kontrak::penyimpan::Penyimpan;
+use crate::modules::identitas::actions as identitas_actions;
 use crate::modules::katalog::actions as katalog;
 use crate::modules::katalog::models::Course;
 
@@ -262,20 +264,22 @@ fn json_dokumen(dokumen: &DokumenIndeks) -> Value {
     })
 }
 
-/// Dokumen indeks untuk sederet kursus: nama kategori diambil lewat API
-/// publik katalog (satu kueri untuk semua id kategori pada batch).
-/// Nama mentor tidak terjangkau pemanggil (tidak ada kontrak identitas
-/// untuk itu), jadi selalu memakai bawaan domain.
+/// Dokumen indeks untuk sederet kursus: nama kategori dan nama mentor diambil
+/// lewat API publik modul pemiliknya (satu kueri batch per jenis).
 async fn dokumen_dari_kursus(baris: &[Course]) -> Hasil<Vec<DokumenIndeks>> {
     if baris.is_empty() {
         return Ok(Vec::new());
     }
     let mut ids: Vec<u64> = Vec::new();
+    let mut mentor_ids: Vec<u64> = Vec::new();
     for kursus in baris {
         if let Some(id) = kursus.category_id
             && !ids.contains(&id)
         {
             ids.push(id);
+        }
+        if !mentor_ids.contains(&kursus.mentor_id) {
+            mentor_ids.push(kursus.mentor_id);
         }
     }
     let nama: HashMap<u64, String> = katalog::kategori_berdasarkan_id(&ids)
@@ -283,6 +287,9 @@ async fn dokumen_dari_kursus(baris: &[Course]) -> Hasil<Vec<DokumenIndeks>> {
         .into_iter()
         .map(|kategori| (kategori.id, kategori.name))
         .collect();
+    let nama_mentor = identitas_actions::nama_pengguna(&mentor_ids)
+        .await
+        .map_err(dari_galat_framework)?;
     Ok(baris
         .iter()
         .map(|kursus| {
@@ -298,7 +305,7 @@ async fn dokumen_dari_kursus(baris: &[Course]) -> Hasil<Vec<DokumenIndeks>> {
                 students_count: kursus.students_count,
                 rating_avg: kursus.rating_avg,
                 rating_count: kursus.rating_count,
-                mentor_name: None,
+                mentor_name: nama_mentor.get(&kursus.mentor_id).cloned(),
                 category_id: kursus.category_id,
                 category_name: kursus.category_id.and_then(|id| nama.get(&id).cloned()),
                 difficulty: kursus.difficulty.clone(),

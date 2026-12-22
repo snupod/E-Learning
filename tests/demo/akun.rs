@@ -1,30 +1,33 @@
-//! Command `demo:akun`: akun admin demo yang langsung bisa dipakai masuk.
+//! Command `demo:akun`: akun demo tiap peran yang langsung bisa dipakai masuk.
 
+use app::demo::akun::{DAFTAR_AKUN, EMAIL_ADMIN, SANDI};
 use app::modules::identitas::models::User;
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 
 use super::dukungan;
 
-/// Akun demo dibuat sekali (idempoten) dan bisa dipakai login.
+/// Akun tiap peran dibuat sekali (idempoten) dan bisa dipakai login.
 #[laravel::test(app = dukungan::aplikasi_demo)]
 async fn sukses_demo_akun_bisa_masuk(app: Application) -> laravel::Result<()> {
     app.command("demo:akun").await.assert_successful();
     app.command("demo:akun").await.assert_successful();
 
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", DAFTAR_AKUN.len() as u64).await;
 
-    let pengguna = User::query()
-        .filter(User::email.eq(app::demo::akun::EMAIL))
-        .first()
-        .await?
-        .expect("akun demo");
+    for akun in DAFTAR_AKUN {
+        let pengguna = User::query()
+            .filter(User::email.eq(akun.email))
+            .first()
+            .await?
+            .expect("akun demo");
 
-    app.post("/login")
-        .form([("email", app::demo::akun::EMAIL), ("password", app::demo::akun::SANDI)])
-        .await
-        .assert_redirect()
-        .assert_authenticated_as(&pengguna);
+        app.post("/login")
+            .form([("email", akun.email), ("password", SANDI)])
+            .await
+            .assert_redirect()
+            .assert_authenticated_as(&pengguna);
+    }
 
     Ok(())
 }
@@ -41,7 +44,7 @@ async fn sukses_demo_akun_tetap_ada_setelah_reset(app: Application) -> laravel::
     app.command("demo:reset").await.assert_successful();
 
     app.post("/login")
-        .form([("email", app::demo::akun::EMAIL), ("password", app::demo::akun::SANDI)])
+        .form([("email", EMAIL_ADMIN), ("password", SANDI)])
         .await
         .assert_redirect();
 

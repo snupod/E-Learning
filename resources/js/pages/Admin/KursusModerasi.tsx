@@ -15,9 +15,17 @@ import type { KartuKursus } from '../Mentor/Kursus';
  */
 
 export const ADMIN_NAV = [
+    { key: 'dashboard', label: 'Dashboard', to: '/admin' },
     { key: 'kursus', label: 'Moderasi Kursus', to: '/admin/kursus' },
     { key: 'kategori', label: 'Kategori', to: '/admin/kategori' },
+    { key: 'kupon', label: 'Kupon', to: '/admin/kupon' },
     { key: 'artikel', label: 'Artikel', to: '/admin/artikel' },
+    { key: 'halaman', label: 'Halaman', to: '/admin/halaman' },
+    { key: 'pengguna', label: 'Pengguna', to: '/admin/pengguna' },
+    { key: 'pembayaran', label: 'Pembayaran', to: '/admin/pembayaran' },
+    { key: 'payout', label: 'Payout', to: '/admin/payout' },
+    { key: 'sertifikat', label: 'Sertifikat', to: '/admin/sertifikat' },
+    { key: 'audit', label: 'Audit', to: '/admin/audit-logs' },
 ] as const;
 
 export function AdminNav({ active }: { active: string }) {

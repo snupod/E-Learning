@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '../lib/utils';
 import type { PageProps } from '../types';
+import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
 
 /**
@@ -91,6 +92,7 @@ export function Header() {
                 </nav>
 
                 <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2.5">
+                    {user && <NotificationCenter />}
                     {user ? (
                         <UserMenuDropdown
                             user={user}

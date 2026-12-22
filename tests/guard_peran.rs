@@ -27,6 +27,7 @@ async fn siswa_ditolak_403_di_endpoint_admin_dan_mentor(app: Application) -> lar
     let login = masuk_cookie(&app, &siswa).await;
 
     // Web (grup web): halaman admin pengguna & mentor peserta.
+    app.get("/admin").with_cookies_from(&login).await.assert_forbidden();
     app.get("/admin/pengguna")
         .with_cookies_from(&login)
         .await
@@ -100,6 +101,7 @@ async fn mentor_lolos_guard_mentor_tetapi_ditolak_di_admin(app: Application) -> 
         .assert_ok();
 
     // Admin tetap tertutup untuk mentor.
+    app.get("/admin").with_cookies_from(&login).await.assert_forbidden();
     app.get("/admin/pengguna")
         .with_cookies_from(&login)
         .await
@@ -127,6 +129,12 @@ async fn admin_lolos_guard_admin_dan_mentor(app: Application) -> laravel::Result
     let admin = pengguna(Role::Admin).await?;
     let login = masuk_cookie(&app, &admin).await;
 
+    app.get("/admin")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Dashboard");
     app.get("/admin/pengguna").with_cookies_from(&login).await.assert_ok();
     app.get("/users").with_cookies_from(&login).await.assert_ok();
     app.get("/api/admin/courses")
@@ -174,6 +182,7 @@ async fn tamu_ditolak_authenticate_sebelum_guard_peran(app: Application) {
         .assert_status(401);
 
     // Web: dialihkan ke halaman masuk.
+    app.get("/admin").await.assert_redirect();
     app.get("/admin/pengguna").await.assert_redirect();
 }
 

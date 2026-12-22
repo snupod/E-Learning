@@ -11,6 +11,7 @@ use super::super::handlers::pelaku;
 use super::super::models::{Category, Course, Lecture, Section, SubSection};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::modules::identitas::actions as identitas_actions;
 use crate::modules::identitas::models::User;
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,7 @@ pub struct KartuKursus {
     pub created_at: Timestamp,
 }
 
-fn kartu(course: &Course, category_name: &str) -> KartuKursus {
+fn kartu(course: &Course, category_name: &str, mentor_name: &str) -> KartuKursus {
     KartuKursus {
         id: course.id,
         title: course.title.clone(),
@@ -58,8 +59,7 @@ fn kartu(course: &Course, category_name: &str) -> KartuKursus {
         rating_count: course.rating_count,
         is_free: course.price == 0,
         mentor_id: course.mentor_id,
-        // Nama mentor dari modul identitas lewat kontrak (belum tersedia).
-        mentor_name: "Mentor".to_owned(),
+        mentor_name: mentor_name.to_owned(),
         category_id: course.category_id,
         category_name: category_name.to_owned(),
         has_thumbnail: !course.thumbnail_key.is_empty(),
@@ -75,6 +75,16 @@ async fn nama_kategori(courses: &[Course]) -> laravel::Result<HashMap<u64, Strin
         .await
         .map_err(ke_galat_framework)?;
     Ok(categories.into_iter().map(|c| (c.id, c.name)).collect())
+}
+
+/// Nama mentor per id pengguna (satu kueri batch lewat API publik identitas).
+async fn nama_mentor(courses: &[Course]) -> laravel::Result<HashMap<u64, String>> {
+    let ids: Vec<u64> = courses.iter().map(|c| c.mentor_id).collect();
+    identitas_actions::nama_pengguna(&ids).await
+}
+
+fn mentor_dari<'a>(peta: &'a HashMap<u64, String>, course: &Course) -> &'a str {
+    peta.get(&course.mentor_id).map(String::as_str).unwrap_or("Mentor")
 }
 
 #[derive(Serialize)]
@@ -213,13 +223,14 @@ pub async fn index(
     .await
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
+    let mentors = nama_mentor(page.items()).await?;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
             .and_then(|id| names.get(&id))
             .map(String::as_str)
             .unwrap_or("-");
-        kartu(&c, name)
+        kartu(&c, name, mentor_dari(&mentors, &c))
     })))
 }
 
@@ -230,6 +241,7 @@ pub async fn show(Params(slug): Params<String>) -> laravel::Result<Json<DetailPu
         .ok_or_else(|| ke_galat_framework(Galat::baru(JenisGalat::TidakAda, "Course tidak ditemukan")))?;
     let kurikulum = actions::kurikulum_kursus(course.id).await.map_err(ke_galat_framework)?;
     let names = nama_kategori(std::slice::from_ref(&course)).await?;
+    let mentors = nama_mentor(std::slice::from_ref(&course)).await?;
     let category_name = course
         .category_id
         .and_then(|id| names.get(&id))
@@ -238,7 +250,7 @@ pub async fn show(Params(slug): Params<String>) -> laravel::Result<Json<DetailPu
         .to_owned();
     Ok(Json(DetailPublik {
         course: DetailPublikIsi {
-            kartu: kartu(&course, &category_name),
+            kartu: kartu(&course, &category_name, mentor_dari(&mentors, &course)),
             description: course.description.clone(),
             learnings: course.learnings.0.clone(),
             requirements: course.requirements.0.clone(),
@@ -500,13 +512,14 @@ pub async fn mentor_index(
     .await
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
+    let mentors = nama_mentor(page.items()).await?;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
             .and_then(|id| names.get(&id))
             .map(String::as_str)
             .unwrap_or("-");
-        kartu(&c, name)
+        kartu(&c, name, mentor_dari(&mentors, &c))
     })))
 }
 
@@ -775,6 +788,7 @@ pub async fn admin_index(
     .await
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
+    let mentors = nama_mentor(page.items()).await?;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
@@ -782,7 +796,7 @@ pub async fn admin_index(
             .map(String::as_str)
             .unwrap_or("-");
         KartuAdmin {
-            kartu: kartu(&c, name),
+            kartu: kartu(&c, name, mentor_dari(&mentors, &c)),
             rejection_note: c.rejection_note.clone(),
         }
     })))

@@ -30,6 +30,7 @@ use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::kernel::galat::{Galat, JenisGalat};
 use crate::kernel::kontrak::penyedia_ulasan::{PenyediaUlasan, UlasanTampil};
+use crate::modules::identitas::actions as identitas_actions;
 use crate::modules::identitas::models::{Role, User};
 
 // ---------------------------------------------------------------------------
@@ -84,6 +85,12 @@ async fn peta_nama_kategori(courses: &[Course]) -> laravel::Result<HashMap<u64, 
     Ok(kategori.into_iter().map(|k| (k.id, k.name)).collect())
 }
 
+/// Nama mentor per id pengguna (satu kueri batch lewat API publik identitas).
+async fn peta_nama_mentor(courses: &[Course]) -> laravel::Result<HashMap<u64, String>> {
+    let ids: Vec<u64> = courses.iter().map(|c| c.mentor_id).collect();
+    identitas_actions::nama_pengguna(&ids).await
+}
+
 // ---------------------------------------------------------------------------
 // DTO halaman (camelCase)
 // ---------------------------------------------------------------------------
@@ -135,7 +142,7 @@ pub struct KartuKursusHalaman {
     pub updated_at: Timestamp,
 }
 
-fn kartu_dto(course: &Course, category_name: &str) -> KartuKursusHalaman {
+fn kartu_dto(course: &Course, category_name: &str, mentor_name: &str) -> KartuKursusHalaman {
     KartuKursusHalaman {
         id: course.id,
         title: course.title.clone(),
@@ -151,7 +158,7 @@ fn kartu_dto(course: &Course, category_name: &str) -> KartuKursusHalaman {
         rating_count: course.rating_count,
         is_free: course.price == 0,
         mentor_id: course.mentor_id,
-        mentor_name: "Mentor".to_owned(),
+        mentor_name: mentor_name.to_owned(),
         category_id: course.category_id,
         category_name: category_name.to_owned(),
         has_thumbnail: !course.thumbnail_key.is_empty(),
@@ -164,6 +171,7 @@ fn kartu_dto(course: &Course, category_name: &str) -> KartuKursusHalaman {
 
 async fn kartu_list(courses: &[Course]) -> laravel::Result<Vec<KartuKursusHalaman>> {
     let names = peta_nama_kategori(courses).await?;
+    let mentors = peta_nama_mentor(courses).await?;
     Ok(courses
         .iter()
         .map(|c| {
@@ -172,7 +180,8 @@ async fn kartu_list(courses: &[Course]) -> laravel::Result<Vec<KartuKursusHalama
                 .and_then(|id| names.get(&id))
                 .map(String::as_str)
                 .unwrap_or("-");
-            kartu_dto(c, name)
+            let mentor = mentors.get(&c.mentor_id).map(String::as_str).unwrap_or("Mentor");
+            kartu_dto(c, name, mentor)
         })
         .collect())
 }
@@ -403,6 +412,9 @@ pub struct KuponHalaman {
     pub course_ids: Vec<u64>,
     pub course_titles: Vec<String>,
     pub created_at: Timestamp,
+    /// Pemilik kupon (diisi halaman admin; halaman mentor tidak perlu).
+    pub mentor_id: Option<u64>,
+    pub mentor_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -453,6 +465,7 @@ pub async fn kursus_detail(Params(slug): Params<String>) -> laravel::Result<Page
         .ok_or_else(|| ke_galat_framework(Galat::baru(JenisGalat::TidakAda, "Course tidak ditemukan")))?;
     let kurikulum = actions::kurikulum_kursus(course.id).await.map_err(ke_galat_framework)?;
     let names = peta_nama_kategori(std::slice::from_ref(&course)).await?;
+    let mentors = peta_nama_mentor(std::slice::from_ref(&course)).await?;
     let category_name = course
         .category_id
         .and_then(|id| names.get(&id))
@@ -478,7 +491,10 @@ pub async fn kursus_detail(Params(slug): Params<String>) -> laravel::Result<Page
         rating_avg: course.rating_avg,
         rating_count: course.rating_count,
         is_free: course.price == 0,
-        mentor_name: "Mentor".to_owned(),
+        mentor_name: mentors
+            .get(&course.mentor_id)
+            .cloned()
+            .unwrap_or_else(|| "Mentor".to_owned()),
         category_id: course.category_id,
         category_name,
         featured: course.featured,
@@ -774,6 +790,8 @@ pub async fn mentor_kupon(user: Authenticated<User>) -> laravel::Result<Page> {
                     .collect(),
                 course_ids: k.course_ids.clone(),
                 created_at: c.created_at,
+                mentor_id: None,
+                mentor_name: None,
             }
         })
         .collect();
@@ -844,6 +862,82 @@ pub async fn admin_artikel(user: Authenticated<User>, Query(saringan): Query<Lim
         props! {
             articles => page.items().iter().map(|a| artikel_dto(a, true)).collect::<Vec<_>>(),
             total => page.total(),
+        },
+    ))
+}
+
+/// Opsi pemilik kupon di form admin (id + nama mentor).
+#[derive(Serialize)]
+pub struct OpsiMentor {
+    pub id: u64,
+    pub name: String,
+}
+
+/// GET /admin/kupon (admin) — semua kupon + opsi cakupan kursus & mentor.
+pub async fn admin_kupon(user: Authenticated<User>) -> laravel::Result<Page> {
+    let Authenticated(me) = user;
+    admin_saja(&me)?;
+    let (rows, total) = actions::daftar_kupon(None, 100).await.map_err(ke_galat_framework)?;
+    let kursus = actions::daftar_kursus_admin(&actions::SaringanKursusAdmin {
+        status: None,
+        q: None,
+        mentor_id: None,
+        limit: 200,
+    })
+    .await
+    .map_err(ke_galat_framework)?;
+    let titles: HashMap<u64, String> = kursus.items().iter().map(|c| (c.id, c.title.clone())).collect();
+    let mentors = identitas_actions::daftar_pengguna(Some(Role::Mentor), None, Some(1), Some(100)).await?;
+    let mentor_names: HashMap<u64, String> = mentors.items.iter().map(|u| (u.id, u.name.clone())).collect();
+    let coupons: Vec<KuponHalaman> = rows
+        .iter()
+        .map(|k| {
+            let c = &k.kupon;
+            KuponHalaman {
+                id: c.id,
+                code: c.code.clone(),
+                discount_type: c.discount_type.clone(),
+                discount_value: c.discount_value,
+                max_uses: c.max_uses,
+                used_count: c.used_count,
+                valid_until: c.valid_until,
+                is_active: c.is_active,
+                course_titles: k
+                    .course_ids
+                    .iter()
+                    .map(|id| titles.get(id).cloned().unwrap_or_else(|| format!("Kursus #{id}")))
+                    .collect(),
+                course_ids: k.course_ids.clone(),
+                created_at: c.created_at,
+                mentor_id: Some(c.mentor_id),
+                mentor_name: mentor_names.get(&c.mentor_id).cloned(),
+            }
+        })
+        .collect();
+    let opsi: Vec<OpsiKursus> = kursus
+        .items()
+        .iter()
+        .map(|c| OpsiKursus {
+            id: c.id,
+            title: c.title.clone(),
+            status: c.status.as_str().to_owned(),
+        })
+        .collect();
+    let mentor_opsi: Vec<OpsiMentor> = mentors
+        .items
+        .iter()
+        .map(|u| OpsiMentor {
+            id: u.id,
+            name: u.name.clone(),
+        })
+        .collect();
+    Ok(inertia::render(
+        "Admin/Kupon",
+        props! {
+            coupons,
+            total,
+            courses => opsi,
+            mentors => mentor_opsi,
         },
     ))
 }
@@ -1333,6 +1427,78 @@ pub async fn kupon_destroy(user: Authenticated<User>, Params(coupon_id): Params<
 }
 
 // ---------------------------------------------------------------------------
+// Form admin: kupon
+// ---------------------------------------------------------------------------
+
+pub async fn kupon_admin_store(
+    user: Authenticated<User>,
+    Valid(input): Valid<SimpanKupon>,
+) -> laravel::Result<Redirect> {
+    let Authenticated(me) = user;
+    admin_saja(&me)?;
+    let mentor_id = input.mentor_id.unwrap_or(me.id);
+    match actions::buat_kupon(
+        mentor_id,
+        actions::KuponBaru {
+            code: input.code,
+            course_ids: input.course_ids,
+            jenis: super::super::domain::JenisDiskon::dari_str(&input.discount_type)
+                .unwrap_or(super::super::domain::JenisDiskon::Fixed),
+            nilai: input.discount_value,
+            max_uses: input.max_uses.unwrap_or(0),
+            valid_until: input.valid_until,
+            is_active: input.is_active.unwrap_or(true),
+        },
+    )
+    .await
+    {
+        Ok(_) => Ok(Redirect::to("/admin/kupon").with("success", "Kupon dibuat.")),
+        Err(galat) => Ok(kembali_gagal(galat)),
+    }
+}
+
+pub async fn kupon_admin_update(
+    user: Authenticated<User>,
+    Params(coupon_id): Params<u64>,
+    Valid(input): Valid<UbahKupon>,
+) -> laravel::Result<Redirect> {
+    let Authenticated(me) = user;
+    admin_saja(&me)?;
+    match actions::ubah_kupon(
+        coupon_id,
+        &super::pelaku_admin(&me),
+        actions::KuponTambal {
+            nilai: input.discount_value.present().copied(),
+            max_uses: input.max_uses.present().copied(),
+            valid_until: if input.valid_until.is_missing() {
+                None
+            } else {
+                Some(input.valid_until.present().copied().flatten())
+            },
+            is_active: input.is_active.present().copied(),
+            course_ids: input.course_ids.present().cloned(),
+        },
+    )
+    .await
+    {
+        Ok(_) => Ok(Redirect::to("/admin/kupon").with("success", "Kupon disimpan.")),
+        Err(galat) => Ok(kembali_gagal(galat)),
+    }
+}
+
+pub async fn kupon_admin_destroy(
+    user: Authenticated<User>,
+    Params(coupon_id): Params<u64>,
+) -> laravel::Result<Redirect> {
+    let Authenticated(me) = user;
+    admin_saja(&me)?;
+    match actions::hapus_kupon(coupon_id, &super::pelaku_admin(&me)).await {
+        Ok(()) => Ok(Redirect::to("/admin/kupon").with("success", "Kupon dihapus.")),
+        Err(galat) => Ok(kembali_gagal(galat)),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Form admin
 // ---------------------------------------------------------------------------
 
@@ -1532,6 +1698,10 @@ pub fn routes_halaman(route: &mut Router) {
             route.post("/admin/kursus/{courseId}/approve", kursus_approve);
             route.post("/admin/kursus/{courseId}/reject", kursus_reject);
             route.post("/admin/kursus/{courseId}/featured", kursus_featured);
+            route.get("/admin/kupon", admin_kupon);
+            route.post("/admin/kupon", kupon_admin_store);
+            route.patch("/admin/kupon/{couponId}", kupon_admin_update);
+            route.delete("/admin/kupon/{couponId}", kupon_admin_destroy);
             route.get("/admin/kategori", admin_kategori);
             route.post("/admin/kategori", kategori_store);
             route.patch("/admin/kategori/{categoryId}", kategori_update);
