@@ -6,7 +6,6 @@ import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import type { KategoriOpsi } from '../Mentor/Kursus';
-import { AdminNav } from './KursusModerasi';
 
 /**
  * Port TabCategories Admin lama ke props Inertia: daftar + buat/ubah/hapus
@@ -22,7 +21,6 @@ export default function Kategori({ categories }: KategoriProps) {
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="kategori" />
             <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kategori</h1>
 
             <form

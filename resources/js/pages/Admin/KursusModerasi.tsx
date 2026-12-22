@@ -16,42 +16,6 @@ import type { KartuKursus } from '../Mentor/Kursus';
  * ke props Inertia. Modal tolak dua langkah dipertahankan bentuknya.
  */
 
-export const ADMIN_NAV = [
-    { key: 'dashboard', label: 'Dashboard', to: '/admin' },
-    { key: 'kursus', label: 'Review Kursus', to: '/admin/kursus' },
-    { key: 'pengguna', label: 'Pengguna', to: '/admin/pengguna' },
-    { key: 'pembayaran', label: 'Pembayaran', to: '/admin/pembayaran' },
-    { key: 'payout', label: 'Payout', to: '/admin/payout' },
-    { key: 'kupon', label: 'Kupon', to: '/admin/kupon' },
-    { key: 'kategori', label: 'Kategori', to: '/admin/kategori' },
-    { key: 'halaman', label: 'Halaman', to: '/admin/halaman' },
-    { key: 'artikel', label: 'Artikel', to: '/admin/artikel' },
-    { key: 'sertifikat', label: 'Sertifikat', to: '/admin/sertifikat' },
-    { key: 'audit', label: 'Audit Log', to: '/admin/audit-logs' },
-] as const;
-
-export function AdminNav({ active }: { active: string }) {
-    return (
-        <nav aria-label="Panel admin" className="mb-6 flex flex-wrap gap-1 border-b border-[#e6e3f1]">
-            {ADMIN_NAV.map((n) => (
-                <Link
-                    key={n.key}
-                    href={n.to}
-                    aria-current={active === n.key ? 'page' : undefined}
-                    className={cn(
-                        '-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition',
-                        active === n.key
-                            ? 'border-[#2f57ef] text-[#2f57ef]'
-                            : 'border-transparent text-[#556475] hover:text-[#192335]',
-                    )}
-                >
-                    {n.label}
-                </Link>
-            ))}
-        </nav>
-    );
-}
-
 interface ModerasiProps {
     courses: KartuKursus[];
     total: number;
@@ -92,7 +56,6 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <AdminNav active="kursus" />
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-extrabold tracking-tight">Antrean Kursus</h1>
                 <Select

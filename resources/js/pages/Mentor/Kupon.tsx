@@ -6,7 +6,6 @@ import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { cn, formatRupiah, formatTanggal } from '../../lib/utils';
-import { MentorNav } from './Dashboard';
 
 /**
  * Port MentorCouponsPage lama ke props Inertia: tabel kupon (toggle aktif,
@@ -66,7 +65,6 @@ export default function Kupon({ coupons, total, courses }: KuponProps) {
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <MentorNav active="kupon" />
             <h1 className="text-2xl font-extrabold tracking-tight">Kupon Saya</h1>
             <p className="mt-1 font-mono text-[11px] tracking-widest text-[#556475] uppercase">{total} kupon</p>
 

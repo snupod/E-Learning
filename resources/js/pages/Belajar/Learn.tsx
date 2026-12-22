@@ -1,9 +1,8 @@
 import { router, useForm } from '@inertiajs/react';
 import DOMPurify from 'dompurify';
 import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, PlayCircle } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { Header } from '../../components/Header';
 import { Button } from '../../components/ui/button';
 import { formatTanggal, formatDuration } from '../../lib/utils';
 
@@ -49,17 +48,9 @@ const KONFIG_SANITASI = {
 };
 
 /**
- * Learn lama player-friendly tanpa footer — layout lokal halaman ini
- * (Header saja), menimpa AppLayout bawaan resolver tanpa mengubah Layouts.
+ * Halaman belajar siswa. Layout panel (sidebar + header konten) dipilih
+ * resolver app.tsx lewat daftar HALAMAN_PANEL.
  */
-function LearnLayout({ children }: { children: ReactNode }) {
-    return (
-        <div className="flex min-h-screen flex-col bg-[#f5f7fa] text-[#192335]">
-            <Header />
-            <main className="flex-1">{children}</main>
-        </div>
-    );
-}
 
 interface Kursus {
     id: number;
@@ -1000,8 +991,5 @@ function Learn({
         </div>
     );
 }
-
-// Halaman tanpa footer (paritas Learn lama): layout lokal menimpa AppLayout.
-Object.assign(Learn, { layout: LearnLayout });
 
 export default Learn;

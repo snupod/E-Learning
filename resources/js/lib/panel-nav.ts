@@ -1,0 +1,110 @@
+import {
+    Award,
+    Banknote,
+    BookOpen,
+    ClipboardCheck,
+    Compass,
+    FileText,
+    GraduationCap,
+    LayoutDashboard,
+    MessageCircleQuestionMark,
+    Newspaper,
+    ScrollText,
+    Star,
+    Tags,
+    Ticket,
+    UserRound,
+    Users,
+    Wallet,
+    type LucideIcon,
+} from 'lucide-react';
+
+import type { AuthUser } from '../types';
+
+/**
+ * Menu panel per peran, hasil port dari `MENTOR_NAV`/`TABS` panel lama
+ * (apps/web: Mentor.tsx, Admin.tsx) yang kini hidup di satu tempat.
+ * Siswa tidak punya sidebar di aplikasi lama (halaman belajar memakai Header
+ * publik); menunya di sini disusun dari rute pasca-login yang ada.
+ */
+
+export interface PanelNavItem {
+    key: string;
+    label: string;
+    href: string;
+    icon: LucideIcon;
+    /** Awalan path yang dianggap aktif untuk item ini; bawaan `[href]`. */
+    match?: string[];
+    /** Nama grup; item berurutan dengan grup sama disatukan di sidebar. */
+    group?: string;
+}
+
+export interface PanelNav {
+    caption: string;
+    items: PanelNavItem[];
+}
+
+const SISWA: PanelNavItem[] = [
+    { key: 'belajar', label: 'Belajar Saya', href: '/belajar', icon: BookOpen, group: 'Belajar' },
+    { key: 'sertifikat', label: 'Sertifikat Saya', href: '/sertifikat-saya', icon: Award, group: 'Belajar' },
+    { key: 'katalog', label: 'Jelajahi Katalog', href: '/courses', icon: Compass, group: 'Jelajahi' },
+    { key: 'profil', label: 'Profil Saya', href: '/profil', icon: UserRound, group: 'Akun' },
+];
+
+const MENTOR: PanelNavItem[] = [
+    { key: 'dashboard', label: 'Dashboard', href: '/mentor', icon: LayoutDashboard, group: 'Utama' },
+    {
+        key: 'kursus',
+        label: 'Daftar Kursus',
+        href: '/mentor/kursus',
+        icon: GraduationCap,
+        match: ['/mentor/kursus', '/mentor/courses'],
+        group: 'Kursus',
+    },
+    {
+        key: 'tanya-jawab',
+        label: 'Tanya Jawab',
+        href: '/mentor/tanya-jawab',
+        icon: MessageCircleQuestionMark,
+        group: 'Interaksi',
+    },
+    { key: 'ulasan', label: 'Ulasan', href: '/mentor/ulasan', icon: Star, group: 'Interaksi' },
+    { key: 'peserta', label: 'Peserta', href: '/mentor/peserta', icon: Users, group: 'Interaksi' },
+    { key: 'kupon', label: 'Kupon', href: '/mentor/kupon', icon: Ticket, group: 'Monetisasi' },
+];
+
+const ADMIN: PanelNavItem[] = [
+    { key: 'dashboard', label: 'Dashboard', href: '/admin', icon: LayoutDashboard, group: 'Utama' },
+    { key: 'kursus', label: 'Review Kursus', href: '/admin/kursus', icon: ClipboardCheck, group: 'Utama' },
+    { key: 'pengguna', label: 'Pengguna', href: '/admin/pengguna', icon: Users, group: 'Pengguna' },
+    { key: 'pembayaran', label: 'Pembayaran', href: '/admin/pembayaran', icon: Wallet, group: 'Keuangan' },
+    { key: 'payout', label: 'Payout', href: '/admin/payout', icon: Banknote, group: 'Keuangan' },
+    { key: 'kupon', label: 'Kupon', href: '/admin/kupon', icon: Ticket, group: 'Keuangan' },
+    { key: 'kategori', label: 'Kategori', href: '/admin/kategori', icon: Tags, group: 'Konten' },
+    { key: 'halaman', label: 'Halaman', href: '/admin/halaman', icon: FileText, group: 'Konten' },
+    { key: 'artikel', label: 'Artikel', href: '/admin/artikel', icon: Newspaper, group: 'Konten' },
+    { key: 'sertifikat', label: 'Sertifikat', href: '/admin/sertifikat', icon: Award, group: 'Konten' },
+    { key: 'audit', label: 'Audit Log', href: '/admin/audit-logs', icon: ScrollText, group: 'Sistem' },
+];
+
+export function navPanel(role: AuthUser['role'] | undefined): PanelNav {
+    if (role === 'admin') return { caption: 'Panel Admin', items: ADMIN };
+    if (role === 'mentor') return { caption: 'Panel Mentor', items: MENTOR };
+    return { caption: 'Panel Siswa', items: SISWA };
+}
+
+/** Item dengan awalan path terpanjang yang cocok dengan URL saat ini. */
+export function itemAktif(items: PanelNavItem[], url: string): PanelNavItem | null {
+    const path = (url.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';
+    let aktif: PanelNavItem | null = null;
+    let panjang = -1;
+    for (const item of items) {
+        for (const awalan of item.match ?? [item.href]) {
+            if ((path === awalan || path.startsWith(`${awalan}/`)) && awalan.length > panjang) {
+                aktif = item;
+                panjang = awalan.length;
+            }
+        }
+    }
+    return aktif;
+}
