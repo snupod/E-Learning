@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use laravel::container::Inject;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
@@ -9,8 +10,10 @@ use super::super::actions::{self, KurikulumKursus, SaringanKursusPublik};
 use super::super::domain::{BahasaKursus, TemplateSertifikat, TingkatKursus};
 use super::super::handlers::pelaku;
 use super::super::models::{Category, Course, Lecture, Section, SubSection};
+use super::tautan_media;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::actions as identitas_actions;
 use crate::modules::identitas::models::User;
 
@@ -39,11 +42,22 @@ pub struct KartuKursus {
     pub category_name: String,
     pub has_thumbnail: bool,
     pub thumbnail_key: String,
+    pub thumbnail_url: Option<String>,
     pub featured: bool,
     pub created_at: Timestamp,
 }
 
-fn kartu(course: &Course, category_name: &str, mentor_name: &str) -> KartuKursus {
+/// Tautan thumbnail per id kursus: satu presign per baris, kegagalan
+/// menjadi `None` (halaman tetap tampil).
+async fn tautan_kartu(courses: &[Course], penyimpan: &dyn Penyimpan) -> HashMap<u64, Option<String>> {
+    let mut peta = HashMap::with_capacity(courses.len());
+    for course in courses {
+        peta.insert(course.id, tautan_media(penyimpan, &course.thumbnail_key).await);
+    }
+    peta
+}
+
+fn kartu(course: &Course, category_name: &str, mentor_name: &str, thumbnail_url: Option<String>) -> KartuKursus {
     KartuKursus {
         id: course.id,
         title: course.title.clone(),
@@ -64,6 +78,7 @@ fn kartu(course: &Course, category_name: &str, mentor_name: &str) -> KartuKursus
         category_name: category_name.to_owned(),
         has_thumbnail: !course.thumbnail_key.is_empty(),
         thumbnail_key: course.thumbnail_key.clone(),
+        thumbnail_url,
         featured: course.featured,
         created_at: course.created_at,
     }
@@ -173,6 +188,7 @@ pub struct DetailPublikIsi {
     pub learnings: Vec<String>,
     pub requirements: Vec<String>,
     pub promo_video_key: String,
+    pub promo_video_url: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -208,6 +224,7 @@ fn bool_query(teks: &Option<String>) -> bool {
 }
 
 pub async fn index(
+    penyimpan: Inject<dyn Penyimpan>,
     Query(saringan): Query<SaringanPublik>,
 ) -> laravel::Result<Json<laravel::pagination::Paginator<KartuKursus>>> {
     let page = actions::daftar_kursus_publik(&SaringanKursusPublik {
@@ -224,17 +241,26 @@ pub async fn index(
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
     let mentors = nama_mentor(page.items()).await?;
+    let tautan = tautan_kartu(page.items(), &*penyimpan).await;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
             .and_then(|id| names.get(&id))
             .map(String::as_str)
             .unwrap_or("-");
-        kartu(&c, name, mentor_dari(&mentors, &c))
+        kartu(
+            &c,
+            name,
+            mentor_dari(&mentors, &c),
+            tautan.get(&c.id).cloned().flatten(),
+        )
     })))
 }
 
-pub async fn show(Params(slug): Params<String>) -> laravel::Result<Json<DetailPublik>> {
+pub async fn show(
+    penyimpan: Inject<dyn Penyimpan>,
+    Params(slug): Params<String>,
+) -> laravel::Result<Json<DetailPublik>> {
     let course = actions::ambil_kursus_publik(&slug)
         .await
         .map_err(ke_galat_framework)?
@@ -250,11 +276,17 @@ pub async fn show(Params(slug): Params<String>) -> laravel::Result<Json<DetailPu
         .to_owned();
     Ok(Json(DetailPublik {
         course: DetailPublikIsi {
-            kartu: kartu(&course, &category_name, mentor_dari(&mentors, &course)),
+            kartu: kartu(
+                &course,
+                &category_name,
+                mentor_dari(&mentors, &course),
+                tautan_media(&*penyimpan, &course.thumbnail_key).await,
+            ),
             description: course.description.clone(),
             learnings: course.learnings.0.clone(),
             requirements: course.requirements.0.clone(),
             promo_video_key: course.promo_video_key.clone(),
+            promo_video_url: tautan_media(&*penyimpan, &course.promo_video_key).await,
         },
         curriculum: kurikulum.sections.iter().map(|s| bab_publik(s, &kurikulum)).collect(),
     }))
@@ -411,7 +443,9 @@ pub struct DetailMentorIsi {
     pub learnings: Vec<String>,
     pub requirements: Vec<String>,
     pub thumbnail_key: String,
+    pub thumbnail_url: Option<String>,
     pub promo_video_key: String,
+    pub promo_video_url: Option<String>,
     pub featured: bool,
     pub students_count: i64,
     pub rating_count: i64,
@@ -428,7 +462,7 @@ pub struct DetailMentor {
     pub curriculum: Vec<BabMentor>,
 }
 
-pub(crate) async fn detail_mentor(course: &Course) -> laravel::Result<DetailMentor> {
+pub(crate) async fn detail_mentor(course: &Course, penyimpan: &dyn Penyimpan) -> laravel::Result<DetailMentor> {
     let kurikulum = actions::kurikulum_kursus(course.id).await.map_err(ke_galat_framework)?;
     Ok(DetailMentor {
         course: DetailMentorIsi {
@@ -445,7 +479,9 @@ pub(crate) async fn detail_mentor(course: &Course) -> laravel::Result<DetailMent
             learnings: course.learnings.0.clone(),
             requirements: course.requirements.0.clone(),
             thumbnail_key: course.thumbnail_key.clone(),
+            thumbnail_url: tautan_media(penyimpan, &course.thumbnail_key).await,
             promo_video_key: course.promo_video_key.clone(),
+            promo_video_url: tautan_media(penyimpan, &course.promo_video_key).await,
             featured: course.featured,
             students_count: course.students_count,
             rating_count: course.rating_count,
@@ -498,6 +534,7 @@ pub struct SaringanMentor {
 
 pub async fn mentor_index(
     user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
     Query(saringan): Query<SaringanMentor>,
 ) -> laravel::Result<Json<laravel::pagination::Paginator<KartuKursus>>> {
     let Authenticated(me) = user;
@@ -513,13 +550,19 @@ pub async fn mentor_index(
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
     let mentors = nama_mentor(page.items()).await?;
+    let tautan = tautan_kartu(page.items(), &*penyimpan).await;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
             .and_then(|id| names.get(&id))
             .map(String::as_str)
             .unwrap_or("-");
-        kartu(&c, name, mentor_dari(&mentors, &c))
+        kartu(
+            &c,
+            name,
+            mentor_dari(&mentors, &c),
+            tautan.get(&c.id).cloned().flatten(),
+        )
     })))
 }
 
@@ -557,6 +600,7 @@ pub struct SimpanKursus {
 
 pub async fn store(
     user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
     Valid(input): Valid<SimpanKursus>,
 ) -> laravel::Result<Json<DetailMentor>> {
     let Authenticated(me) = user;
@@ -586,7 +630,7 @@ pub async fn store(
     )
     .await
     .map_err(ke_galat_framework)?;
-    Ok(Json(detail_mentor(&course).await?))
+    Ok(Json(detail_mentor(&course, &*penyimpan).await?))
 }
 
 #[laravel::input]
@@ -614,17 +658,22 @@ pub struct UbahKursus {
     pub promo_video_key: Sometimes<String>,
 }
 
-pub async fn show_mentor(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<DetailMentor>> {
+pub async fn show_mentor(
+    user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
+    Params(id): Params<u64>,
+) -> laravel::Result<Json<DetailMentor>> {
     let Authenticated(me) = user;
     let pelaku = pelaku(&me);
     let course = actions::ambil_kursus_milik(id, &pelaku, pelaku.admin)
         .await
         .map_err(ke_galat_framework)?;
-    Ok(Json(detail_mentor(&course).await?))
+    Ok(Json(detail_mentor(&course, &*penyimpan).await?))
 }
 
 pub async fn update(
     user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
     Params(id): Params<u64>,
     Valid(input): Valid<UbahKursus>,
 ) -> laravel::Result<Json<DetailMentor>> {
@@ -649,7 +698,7 @@ pub async fn update(
     )
     .await
     .map_err(ke_galat_framework)?;
-    Ok(Json(detail_mentor(&course).await?))
+    Ok(Json(detail_mentor(&course, &*penyimpan).await?))
 }
 
 pub async fn destroy(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<serde_json::Value>> {
@@ -774,6 +823,7 @@ pub struct KartuAdmin {
 
 pub async fn admin_index(
     _user: Authenticated<User>,
+    penyimpan: Inject<dyn Penyimpan>,
     Query(saringan): Query<SaringanAdmin>,
 ) -> laravel::Result<Json<laravel::pagination::Paginator<KartuAdmin>>> {
     let page = actions::daftar_kursus_admin(&actions::SaringanKursusAdmin {
@@ -789,6 +839,7 @@ pub async fn admin_index(
     .map_err(ke_galat_framework)?;
     let names = nama_kategori(page.items()).await?;
     let mentors = nama_mentor(page.items()).await?;
+    let tautan = tautan_kartu(page.items(), &*penyimpan).await;
     Ok(Json(page.map(|c| {
         let name = c
             .category_id
@@ -796,7 +847,12 @@ pub async fn admin_index(
             .map(String::as_str)
             .unwrap_or("-");
         KartuAdmin {
-            kartu: kartu(&c, name, mentor_dari(&mentors, &c)),
+            kartu: kartu(
+                &c,
+                name,
+                mentor_dari(&mentors, &c),
+                tautan.get(&c.id).cloned().flatten(),
+            ),
             rejection_note: c.rejection_note.clone(),
         }
     })))
