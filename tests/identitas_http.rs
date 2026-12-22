@@ -303,3 +303,298 @@ async fn gagal_identitas_admin_oleh_nonadmin_403(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test]
+async fn sukses_identitas_lupa_sandi_atur_ulang_lalu_masuk_sandi_baru(app: Application) -> laravel::Result<()> {
+    let mail = laravel::mail::fake();
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+
+    // Minta kode: jawaban selalu sama, challenge id dipakai langkah berikutnya.
+    let minta = app
+        .post("/auth/password/forgot")
+        .json(json!({ "email": user.email }))
+        .await;
+    minta
+        .assert_ok()
+        .assert_json_path("message", minta.json()["message"].clone());
+    let challenge_id = minta.json()["challengeId"]
+        .as_str()
+        .expect("respons pemulihan wajib membawa challengeId")
+        .to_owned();
+    let kode = kode_dari_email(&mail);
+
+    // Kode salah ditolak tanpa menghanguskan kode yang benar.
+    app.post("/auth/password/reset/verify")
+        .json(json!({ "email": user.email, "challenge_id": challenge_id, "code": kode_salah(&kode) }))
+        .await
+        .assert_unprocessable();
+    app.post("/auth/password/reset/verify")
+        .json(json!({ "email": user.email, "challenge_id": challenge_id, "code": kode }))
+        .await
+        .assert_ok()
+        .assert_json_path("valid", true);
+
+    // Konfirmasi sandi wajib cocok.
+    app.post("/auth/password/reset")
+        .json(json!({
+            "email": user.email,
+            "challenge_id": challenge_id,
+            "code": kode,
+            "new_password": "sandi-baru-123",
+            "new_password_confirmation": "beda-sendiri",
+        }))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["new_password"]);
+
+    app.post("/auth/password/reset")
+        .json(json!({
+            "email": user.email,
+            "challenge_id": challenge_id,
+            "code": kode,
+            "new_password": "sandi-baru-123",
+            "new_password_confirmation": "sandi-baru-123",
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("success", true);
+
+    // Kode sekali pakai: pemakaian ulang ditolak.
+    app.post("/auth/password/reset")
+        .json(json!({
+            "email": user.email,
+            "challenge_id": challenge_id,
+            "code": kode,
+            "new_password": "sandi-lain-123",
+            "new_password_confirmation": "sandi-lain-123",
+        }))
+        .await
+        .assert_unprocessable();
+
+    // Sandi lama tidak berlaku lagi; sandi baru bisa dipakai masuk.
+    masuk_sebagai(&app, &user.email, "password").await.assert_unauthorized();
+    masuk_sebagai(&app, &user.email, "sandi-baru-123")
+        .await
+        .assert_ok()
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_kirim_ulang_kode_challenge_setelah_jeda(app: Application) -> laravel::Result<()> {
+    let mail = laravel::mail::fake();
+    let _queue = queue::fake();
+
+    let daftar = app
+        .post("/auth/register")
+        .json(json!({
+            "name": "Kirim Ulang",
+            "email": "kirim.ulang@uji.test",
+            "password": "rahasia123",
+        }))
+        .await;
+    daftar.assert_ok().assert_json_path("requiresEmailVerification", true);
+    let challenge_id = daftar.json()["challengeId"]
+        .as_str()
+        .expect("respons challenge wajib membawa challengeId")
+        .to_owned();
+
+    // Jeda 60 detik belum lewat: ditolak 429.
+    app.post("/auth/email/resend")
+        .json(json!({ "challenge_id": challenge_id }))
+        .await
+        .assert_too_many_requests();
+
+    // Lewat jeda: kode baru terkirim dan bisa dipakai.
+    app.travel(61.seconds());
+    app.post("/auth/email/resend")
+        .json(json!({ "challenge_id": challenge_id }))
+        .await
+        .assert_ok()
+        .assert_json_path("requiresEmailVerification", true);
+    let kode_baru = kode_dari_email(&mail);
+
+    app.post("/auth/email/verify")
+        .json(json!({ "challenge_id": challenge_id, "code": kode_baru }))
+        .await
+        .assert_ok()
+        .assert_json_path("user.email", "kirim.ulang@uji.test");
+    app.assert_database_has("users", json!({ "email": "kirim.ulang@uji.test" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_ganti_sandi_sesi(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true, password_set: true }).await?;
+    let login = masuk_sebagai(&app, &user.email, "password").await;
+    login.assert_ok();
+
+    // Sandi lama salah -> 401; konfirmasi tidak cocok -> 422.
+    app.patch("/auth/password")
+        .with_cookies_from(&login)
+        .json(json!({
+            "current_password": "salah-sekali",
+            "new_password": "sandi-baru-123",
+            "new_password_confirmation": "sandi-baru-123",
+        }))
+        .await
+        .assert_unauthorized();
+    app.patch("/auth/password")
+        .with_cookies_from(&login)
+        .json(json!({
+            "current_password": "password",
+            "new_password": "sandi-baru-123",
+            "new_password_confirmation": "beda-sendiri",
+        }))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["new_password"]);
+
+    let ganti = app
+        .patch("/auth/password")
+        .with_cookies_from(&login)
+        .json(json!({
+            "current_password": "password",
+            "new_password": "sandi-baru-123",
+            "new_password_confirmation": "sandi-baru-123",
+        }))
+        .await;
+    ganti.assert_ok().assert_json_path("success", true);
+
+    // Sesi saat ini tetap sah (cookie sesi terbaru dari respons ganti sandi);
+    // kredensial lama tidak berlaku, kredensial baru bisa.
+    app.get("/auth/me").with_cookies_from(&ganti).await.assert_ok();
+    masuk_sebagai(&app, &user.email, "password").await.assert_unauthorized();
+    masuk_sebagai(&app, &user.email, "sandi-baru-123").await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_sso_terbit_dan_tukar_sekali_pakai(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login = masuk_sebagai(&app, &user.email, "password").await;
+
+    let terbit = app.post("/auth/sso/token").with_cookies_from(&login).await;
+    terbit
+        .assert_ok()
+        .assert_json_path("appId", "ai-tools")
+        .assert_json_path("redirectUrl", terbit.json()["redirectUrl"].clone());
+    let token = terbit.json()["token"]
+        .as_str()
+        .expect("respons SSO wajib membawa token")
+        .to_owned();
+
+    // Tukar sebagai tamu: sesi pengguna terbentuk.
+    let tukar = app.post("/auth/sso/exchange").json(json!({ "token": token })).await;
+    tukar
+        .assert_ok()
+        .assert_json_path("user.email", user.email.as_str())
+        .assert_json_path("appId", "ai-tools");
+    app.get("/auth/me")
+        .with_cookies_from(&tukar)
+        .await
+        .assert_ok()
+        .assert_json_path("email", user.email.as_str());
+
+    // Token sekali pakai: tukar ulang ditolak.
+    app.post("/auth/sso/exchange")
+        .json(json!({ "token": token }))
+        .await
+        .assert_unauthorized();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_admin_daftar_dan_ekspor_pengguna(app: Application) -> laravel::Result<()> {
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+
+    // Daftar admin: filter peran + pencarian.
+    app.get("/users?role=mentor")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("total", 1)
+        .assert_json_path("items.0.email", mentor.email.as_str());
+    app.get(format!("/users?q={}", siswa.email))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("total", 1)
+        .assert_json_path("items.0.id", siswa.id);
+
+    // Ekspor CSV: hanya baris yang cocok filter, dengan tajuk kolom.
+    let ekspor = app.get("/users/export?role=mentor").acting_as(&admin).await;
+    ekspor
+        .assert_ok()
+        .assert_header_contains("content-type", "text/csv")
+        .assert_header_contains("content-disposition", "users.csv");
+    let csv = ekspor.text();
+    assert!(csv.contains(mentor.email.as_str()), "CSV harus memuat mentor: {csv}");
+    assert!(
+        !csv.contains(siswa.email.as_str()),
+        "CSV tidak boleh memuat siswa: {csv}"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_akun_nonaktif_403(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: false }).await?;
+
+    app.post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await
+        .assert_forbidden()
+        .assert_see("Akun dinonaktifkan")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_email_terdaftar_409(app: Application) -> laravel::Result<()> {
+    let _mail = laravel::mail::fake();
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+
+    app.post("/auth/register/send-otp")
+        .json(json!({ "email": user.email, "name": "Duplikat" }))
+        .await
+        .assert_status(409);
+    app.post("/auth/register")
+        .json(json!({
+            "name": "Duplikat",
+            "email": user.email,
+            "password": "rahasia123",
+        }))
+        .await
+        .assert_status(409);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dibatasi_throttle(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+
+    // Batas 5 percobaan per menit per bucket: lima 401, percobaan keenam 429.
+    for _ in 0..5 {
+        app.post("/auth/login")
+            .json(json!({ "email": user.email, "password": "salah-sandi" }))
+            .await
+            .assert_unauthorized();
+    }
+    app.post("/auth/login")
+        .json(json!({ "email": user.email, "password": "salah-sandi" }))
+        .await
+        .assert_too_many_requests();
+
+    Ok(())
+}

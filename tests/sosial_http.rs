@@ -236,3 +236,134 @@ async fn gagal_sosial_http_tanpa_login_dan_siswa_di_antrian_mentor(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn sukses_sosial_hapus_diskusi_balasan_ulasan_dan_notifikasi(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let _queue = queue::fake();
+
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let siswa_lain = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_siswa = masuk(&app, &siswa).await;
+    let login_lain = masuk(&app, &siswa_lain).await;
+    let login_mentor = masuk(&app, &mentor).await;
+    let login_admin = masuk(&app, &admin).await;
+
+    let course = create!(Course {
+        title: "Kursus Hapus Sosial",
+        slug: format!("http-hapus-sosial-{}", mentor.id),
+        summary: "Ringkasan uji hapus sosial",
+        description: "Deskripsi uji HTTP yang cukup panjang",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    app.post("/api/enrollments")
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "course_id": course.id }))
+        .await
+        .assert_ok();
+
+    // Diskusi + balasan oleh peserta.
+    let thread = app
+        .post(format!("/api/discussions/course/{}", course.id))
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "body": "Thread yang akan dihapus" }))
+        .await;
+    thread.assert_ok();
+    let thread_id = thread.json()["item"]["id"].as_u64().expect("thread.id wajib ada");
+    let balasan = app
+        .post(format!("/api/discussions/thread/{thread_id}/replies"))
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "body": "Balasan yang akan dihapus" }))
+        .await;
+    balasan.assert_ok();
+    let reply_id = balasan.json()["item"]["replies"][0]["id"]
+        .as_u64()
+        .expect("reply.id wajib ada");
+
+    // Orang luar (bukan peserta) tidak boleh menghapus balasan.
+    app.delete(format!("/api/discussions/thread/{thread_id}/replies/{reply_id}"))
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_forbidden();
+
+    // Penulis menghapus balasannya sendiri.
+    app.delete(format!("/api/discussions/thread/{thread_id}/replies/{reply_id}"))
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_ok()
+        .assert_json_count_at("item.replies", 0);
+    app.assert_database_missing("discussion_replies", json!({ "id": reply_id }))
+        .await;
+
+    // Mentor (bukan penulis, bukan admin) tidak boleh menghapus thread siswa.
+    app.delete(format!("/api/discussions/thread/{thread_id}"))
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_forbidden();
+
+    // Admin boleh menghapus thread mana pun.
+    app.delete(format!("/api/discussions/thread/{thread_id}"))
+        .with_cookies_from(&login_admin)
+        .await
+        .assert_ok()
+        .assert_json_path("success", true);
+    app.assert_database_missing("discussions", json!({ "id": thread_id }))
+        .await;
+
+    // Ulasan: hanya penulis (admin pun tidak dikecualikan) yang boleh hapus.
+    let ulasan = app
+        .post("/api/reviews")
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "course_id": course.id, "rating": 5, "review": "Ulasan akan dihapus" }))
+        .await;
+    ulasan.assert_ok();
+    let review_id = ulasan.json()["id"].as_u64().expect("review.id wajib ada");
+    app.delete(format!("/api/reviews/{review_id}"))
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/api/reviews/{review_id}"))
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_ok()
+        .assert_json_path("success", true);
+    app.assert_database_missing("reviews", json!({ "id": review_id })).await;
+    let course_terbaca = Course::find(course.id).await?.expect("course harus ada");
+    assert_eq!(course_terbaca.rating_count, 0, "agregat rating ikut ditulis ulang");
+    assert_eq!(course_terbaca.rating_avg, 0.0);
+
+    // Notifikasi: hanya milik sendiri yang benar-benar terhapus.
+    let notif = create!(Notification {
+        title: "Notifikasi akan dihapus",
+        user_id: siswa.id,
+        ..
+    })
+    .await?;
+    app.delete(format!("/api/notifications/{}", notif.id))
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_ok();
+    app.assert_database_has("notifications", json!({ "id": notif.id }))
+        .await;
+
+    app.delete(format!("/api/notifications/{}", notif.id))
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_ok()
+        .assert_json_path("success", true);
+    app.assert_database_missing("notifications", json!({ "id": notif.id }))
+        .await;
+
+    Ok(())
+}

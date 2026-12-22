@@ -656,3 +656,200 @@ async fn roundtrip_minio_lokal_http(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn sukses_thumbnail_complete_klaim_antrean_dan_ukuran_nyata_tidak_sah(app: Application) -> laravel::Result<()> {
+    let palsu = pasang_penyimpan_uji(&app);
+    let mentor = pengguna(Role::Mentor).await?;
+    let siswa = pengguna(Role::Student).await?;
+
+    let presign = app
+        .post("/api/media/presign-upload")
+        .acting_as(&mentor)
+        .json(json!({ "kind": "thumbnail", "filename": "cover.png", "content_type": "image/png", "size": 1024 }))
+        .await;
+    presign.assert_ok();
+    let key = presign.json()["key"]
+        .as_str()
+        .expect("presign thumbnail wajib membawa key")
+        .to_owned();
+
+    // Hanya mentor/admin dan key berpola thumbnail.
+    app.post("/api/media/complete-thumbnail")
+        .acting_as(&siswa)
+        .json(json!({ "key": key }))
+        .await
+        .assert_status(403);
+    app.post("/api/media/complete-thumbnail")
+        .acting_as(&mentor)
+        .json(json!({ "key": "thumbnail/pendek.png" }))
+        .await
+        .assert_status(422);
+
+    let klaim = app
+        .post("/api/media/complete-thumbnail")
+        .acting_as(&mentor)
+        .json(json!({ "key": key }))
+        .await;
+    klaim.assert_ok();
+    let target = klaim.json()["key"]
+        .as_str()
+        .expect("klaim thumbnail wajib membawa key target")
+        .to_owned();
+    assert!(target.ends_with("_640.webp"), "target thumbnail tak berpola: {target}");
+    app.assert_database_has(
+        "media",
+        json!({ "key": key, "status": "thumbnail_queued", "thumbnail_key": target }),
+    )
+    .await;
+
+    // Idempoten: klaim ulang mengembalikan target yang sama.
+    app.post("/api/media/complete-thumbnail")
+        .acting_as(&mentor)
+        .json(json!({ "key": key }))
+        .await
+        .assert_ok()
+        .assert_json_path("key", target);
+
+    // Complete dengan ukuran nyata melebihi kebijakan avatar (2 MB) -> 422.
+    let presign_avatar = app
+        .post("/api/media/presign-upload")
+        .acting_as(&mentor)
+        .json(json!({ "kind": "avatar", "filename": "foto.png", "content_type": "image/png", "size": 1024 }))
+        .await;
+    presign_avatar.assert_ok();
+    let avatar_key = presign_avatar.json()["key"]
+        .as_str()
+        .expect("presign avatar wajib membawa key")
+        .to_owned();
+    palsu.atur_kepala(Some(KepalaObjek {
+        ukuran_bytes: 3 * 1024 * 1024,
+        mime: Some("image/png".to_owned()),
+    }));
+    app.post("/api/media/complete")
+        .acting_as(&mentor)
+        .json(json!({ "key": avatar_key }))
+        .await
+        .assert_status(422);
+    app.assert_database_has("media", json!({ "key": avatar_key, "status": "pending" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_playback_sertifikat_dan_material_dengan_relasi_kursus(app: Application) -> laravel::Result<()> {
+    pasang_penyimpan_uji(&app);
+    let mentor = pengguna(Role::Mentor).await?;
+    let peserta = pengguna(Role::Student).await?;
+    let orang_lain = pengguna(Role::Student).await?;
+    let kursus = kursus(mentor.id, "sertifikat").await?;
+    create!(Enrollment {
+        user_id: peserta.id,
+        course_id: kursus.id,
+        ..
+    })
+    .await?;
+    baris_media(
+        "certificates/sertifikat-uji.pdf",
+        JenisMedia::Certificates,
+        "application/pdf",
+        peserta.id,
+        Some(kursus.id),
+    )
+    .await?;
+    baris_media(
+        "material/modul-uji.pdf",
+        JenisMedia::Material,
+        "application/pdf",
+        mentor.id,
+        Some(kursus.id),
+    )
+    .await?;
+
+    // Sertifikat: pemilik baris dan mentor course boleh, orang lain tidak.
+    app.get("/api/media/playback?key=certificates/sertifikat-uji.pdf")
+        .acting_as(&peserta)
+        .await
+        .assert_ok();
+    app.get("/api/media/playback?key=certificates/sertifikat-uji.pdf")
+        .acting_as(&orang_lain)
+        .await
+        .assert_status(403);
+    app.get("/api/media/playback?key=certificates/sertifikat-uji.pdf")
+        .acting_as(&mentor)
+        .await
+        .assert_ok();
+
+    // Materi: peserta dan mentor boleh, non-peserta tidak.
+    app.get("/api/media/playback?key=material/modul-uji.pdf")
+        .acting_as(&peserta)
+        .await
+        .assert_ok();
+    app.get("/api/media/playback?key=material/modul-uji.pdf")
+        .acting_as(&orang_lain)
+        .await
+        .assert_status(403);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_playback_promo_kursus_draft_dan_key_legacy_tanpa_baris_media(app: Application) -> laravel::Result<()> {
+    pasang_penyimpan_uji(&app);
+    let mentor = pengguna(Role::Mentor).await?;
+    let siswa = pengguna(Role::Student).await?;
+    let admin = pengguna(Role::Admin).await?;
+    let draft = create!(Course {
+        title: "Kursus Promo Draft",
+        slug: format!("kursus-promo-draft-{}", mentor.id),
+        summary: "Ringkasan kursus promo draft",
+        description: "Deskripsi kursus promo draft",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "draft",
+        promo_video_key: "video/promo-draft.mp4".to_owned(),
+        mentor_id: mentor.id,
+        ..
+    })
+    .await?;
+    baris_media(
+        "video/promo-draft.mp4",
+        JenisMedia::Video,
+        "video/mp4",
+        mentor.id,
+        Some(draft.id),
+    )
+    .await?;
+
+    // Promo course draft: bukan peserta -> 403 (cabang course_published negatif);
+    // mentor pemilik course tetap boleh.
+    app.get("/api/media/playback?key=video/promo-draft.mp4")
+        .acting_as(&siswa)
+        .await
+        .assert_status(403);
+    app.get("/api/media/playback?key=video/promo-draft.mp4")
+        .acting_as(&mentor)
+        .await
+        .assert_ok();
+
+    // Key legacy tanpa baris media: relasi course tak bisa diturunkan.
+    // Video -> ditolak kecuali admin; avatar tetap publik bagi pengguna masuk.
+    app.get("/api/media/playback?key=video/legacy-tanpa-baris.mp4")
+        .acting_as(&mentor)
+        .await
+        .assert_status(403);
+    app.get("/api/media/playback?key=video/legacy-tanpa-baris.mp4")
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+    app.get("/api/media/playback?key=avatar/legacy-tanpa-baris.png")
+        .acting_as(&siswa)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
