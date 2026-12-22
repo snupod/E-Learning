@@ -94,3 +94,42 @@ pub fn samarkan_email(email: &str) -> String {
         None => "***".to_owned(),
     }
 }
+
+/// Data teks PDF sertifikat: snapshot meta penerbitan, tanpa tipe model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataSertifikatPdf {
+    pub kode: String,
+    pub nama_penerima: String,
+    pub judul_kursus: String,
+    pub nama_mentor: String,
+    pub peran_mentor: String,
+    pub platform: String,
+    pub tanggal_terbit: String,
+}
+
+/// Baris-baris teks sertifikat (satu baris = satu penempatan teks).
+pub fn baris_sertifikat(data: &DataSertifikatPdf) -> Vec<String> {
+    vec![
+        "SERTIFIKAT PENYELESAIAN".to_owned(),
+        data.platform.clone(),
+        format!("Diberikan kepada: {}", data.nama_penerima),
+        format!("Telah menyelesaikan kursus: {}", data.judul_kursus),
+        format!("Mentor: {} ({})", data.nama_mentor, data.peran_mentor),
+        format!("Tanggal terbit: {}", data.tanggal_terbit),
+        format!("Kode sertifikat: {}", data.kode),
+        format!(
+            "Verifikasi keaslian di halaman verifikasi {} dengan kode di atas.",
+            data.platform
+        ),
+    ]
+}
+
+/// Render PDF sertifikat satu halaman (Helvetica 14).
+pub fn render_pdf_sertifikat(data: &DataSertifikatPdf) -> Vec<u8> {
+    crate::kernel::pdf::render_pdf_teks(&baris_sertifikat(data), 14)
+}
+
+/// Key objek PDF sertifikat mengikuti pola media: `certificates/<KODE>.pdf`.
+pub fn kunci_pdf_sertifikat(kode: &str) -> String {
+    format!("certificates/{}.pdf", normalisasi_kode(kode))
+}

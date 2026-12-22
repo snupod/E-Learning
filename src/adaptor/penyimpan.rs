@@ -138,6 +138,15 @@ impl Penyimpan for PenyimpanS3 {
             Ok(bytes.to_vec())
         })
     }
+
+    fn unggah<'a>(&'a self, key: &'a str, isi: &'a [u8]) -> MasaDepan<'a, Result<(), Galat>> {
+        Box::pin(async move {
+            self.internal
+                .put(key, isi)
+                .await
+                .map_err(crate::adaptor::galat::dari_galat_framework)
+        })
+    }
 }
 
 /// Daftarkan penyimpan S3 nyata sebagai kontrak `dyn Penyimpan` di container.

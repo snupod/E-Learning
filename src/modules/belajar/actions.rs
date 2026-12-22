@@ -9,26 +9,29 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::db::Json;
+use laravel::mail::{self, Attachment, Message};
 use laravel::model::{create, update};
 use laravel::time::Timestamp;
 
 use super::domain::{
-    FaktaPosisiVideo, HasilTugasMcq, JawabanKuis, JawabanTugas, JenisSoalKuis, JenisTugas, LEASE_RENDER_MENIT,
-    MAKS_PERCOBAAN_RENDER, SoalKuis, SoalTugas, StatusPercobaan, SumberEnrollment, TransisiSelesaiKursus,
-    boleh_klaim_render, boleh_kumpul_ulang_esai, boleh_kumpul_ulang_mcq, boleh_mencoba_baru, boleh_tandai_selesai,
-    boleh_terbit, cocokkan_jawaban, format_kode, item_dihitung_selesai, kode_valid, kunci_lampiran_valid,
-    lulus_dari_nilai_manual, nilai_kuis, nilai_tugas_mcq, normalisasi_isi_catatan, normalisasi_kode,
-    pemilik_atau_admin, percobaan_berikutnya, periksa_enroll_baru, periksa_grant_manual, periksa_nilai_manual,
-    periksa_nilai_tugas, periksa_posisi_video, periksa_tugas_baru, persen_selesai, pisahkan_jawaban, samarkan_email,
-    sisa_percobaan, sisa_percobaan_tugas, statistik_koleksi, sudah_ditempatkan, transisi_selesai_kursus,
-    tugas_dihitung_selesai,
+    DataSertifikatPdf, FaktaPosisiVideo, HasilTugasMcq, JawabanKuis, JawabanTugas, JenisSoalKuis, JenisTugas,
+    LEASE_RENDER_MENIT, MAKS_PERCOBAAN_RENDER, SoalKuis, SoalTugas, StatusPercobaan, SumberEnrollment,
+    TransisiSelesaiKursus, boleh_klaim_render, boleh_kumpul_ulang_esai, boleh_kumpul_ulang_mcq, boleh_mencoba_baru,
+    boleh_tandai_selesai, boleh_terbit, cocokkan_jawaban, format_kode, item_dihitung_selesai, kode_valid,
+    kunci_lampiran_valid, kunci_pdf_sertifikat, lulus_dari_nilai_manual, nilai_kuis, nilai_tugas_mcq,
+    normalisasi_isi_catatan, normalisasi_kode, pemilik_atau_admin, percobaan_berikutnya, periksa_enroll_baru,
+    periksa_grant_manual, periksa_nilai_manual, periksa_nilai_tugas, periksa_posisi_video, periksa_tugas_baru,
+    persen_selesai, pisahkan_jawaban, render_pdf_sertifikat, samarkan_email, sisa_percobaan, sisa_percobaan_tugas,
+    statistik_koleksi, sudah_ditempatkan, transisi_selesai_kursus, tugas_dihitung_selesai,
 };
 use super::models::{
     Assignment, AssignmentQuestion, AssignmentSubmission, Certificate, Enrollment, LectureProgress, MetaSertifikat,
     Note, PosisiMeta, QuizAttempt, TemplateMeta,
 };
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::pendaftar_media::{BerkasSertifikat, PendaftarMedia};
 use crate::kernel::kontrak::pengirim_notifikasi::{PengirimNotifikasi, RefTujuan};
+use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::models::{Role, User};
 use crate::modules::katalog::actions as katalog_actions;
 use crate::modules::katalog::models::{Category, Course, Lecture, Quiz, QuizQuestion, Section, SubSection};
@@ -2401,6 +2404,124 @@ pub async fn daftar_render_tersangkut(limit: u64) -> Hasil<Vec<Certificate>> {
         .get()
         .await
         .map_err(sistem)
+}
+
+/// Snapshot teks PDF dari meta sertifikat; nilai kosong jatuh ke teks umum.
+fn data_pdf_sertifikat(cert: &Certificate) -> DataSertifikatPdf {
+    let meta = cert.meta.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+    let isi = |nilai: String, bawaan: &str| {
+        if nilai.trim().is_empty() {
+            bawaan.to_owned()
+        } else {
+            nilai
+        }
+    };
+    DataSertifikatPdf {
+        kode: cert.code.clone(),
+        nama_penerima: isi(meta.recipient_name, "Peserta"),
+        judul_kursus: isi(meta.course_title, "Kursus"),
+        nama_mentor: isi(meta.mentor_name, "Mentor"),
+        peran_mentor: isi(meta.mentor_role, "Mentor"),
+        platform: isi(meta.platform, "LMS"),
+        tanggal_terbit: cert.issued_at.to_string(),
+    }
+}
+
+/// Catat PDF sertifikat sebagai baris media (idempoten) supaya matriks
+/// playback punya metadata objek; kegagalan hanya dicatat.
+async fn catat_berkas_sertifikat(cert: &Certificate, ukuran_bytes: u64) {
+    let Some(key) = cert.pdf_key.clone() else {
+        return;
+    };
+    let berkas = BerkasSertifikat {
+        key,
+        mime: "application/pdf".to_owned(),
+        ukuran_bytes,
+        pemilik_user_id: cert.user_id,
+        course_id: cert.course_id,
+    };
+    match laravel::resolve::<dyn PendaftarMedia>().await {
+        Ok(pendaftar) => {
+            if let Err(galat) = pendaftar.catat_sertifikat(berkas).await {
+                tracing::warn!(kode = %cert.code, error = %galat.pesan, "catat berkas sertifikat gagal");
+            }
+        }
+        Err(galat) => tracing::warn!(kode = %cert.code, error = %galat, "pendaftar media tidak tersedia"),
+    }
+}
+
+/// Kirim PDF sertifikat ke pemiliknya; kegagalan hanya dicatat karena
+/// sertifikatnya sudah siap dan bisa diunduh dari halaman sertifikat.
+async fn kirim_email_sertifikat(cert: &Certificate, pdf: &[u8]) {
+    let user = match User::find(cert.user_id).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return,
+        Err(galat) => {
+            tracing::warn!(kode = %cert.code, error = %galat, "pemilik sertifikat tidak termuat");
+            return;
+        }
+    };
+    let subjek = format!("Sertifikat Anda sudah terbit - {}", cert.code);
+    let isi = format!(
+        "Halo {},\n\nSelamat! Sertifikat penyelesaian kursus Anda sudah terbit.\n\
+         Kode sertifikat: {}\n\
+         PDF sertifikat terlampir pada email ini.\n\n\
+         Anda juga dapat melihatnya di halaman Sertifikat Saya.",
+        user.name, cert.code
+    );
+    let lampiran = Attachment::from_bytes(pdf.to_vec(), format!("{}.pdf", cert.code)).content_type("application/pdf");
+    if let Err(galat) = mail::to(user.email)
+        .send(Message::new().subject(subjek).text(isi).attach(lampiran))
+        .await
+    {
+        tracing::warn!(kode = %cert.code, error = %galat, "kirim email sertifikat gagal");
+    }
+}
+
+/// Render satu sertifikat yang sudah diklaim: PDF, unggah, tandai selesai,
+/// catat media, lalu email pemilik. Galat unggah dikembalikan agar percobaan
+/// dicatat pemanggil.
+async fn render_sertifikat_terklaim(cert: &Certificate) -> Hasil<()> {
+    let pdf = render_pdf_sertifikat(&data_pdf_sertifikat(cert));
+    let key = kunci_pdf_sertifikat(&cert.code);
+    let penyimpan = laravel::resolve::<dyn Penyimpan>().await.map_err(sistem)?;
+    penyimpan.unggah(&key, &pdf).await?;
+    let selesai = selesaikan_render(&cert.code, &key).await?;
+    catat_berkas_sertifikat(&selesai, pdf.len() as u64).await;
+    kirim_email_sertifikat(&selesai, &pdf).await;
+    Ok(())
+}
+
+/// Klaim dan render satu sertifikat berdasarkan kode. `Ok(false)` bila tidak
+/// ada yang bisa diklaim (sudah siap, lease aktif, atau percobaan habis).
+pub async fn render_sertifikat_kode(kode: &str) -> Hasil<bool> {
+    let Some(cert) = klaim_render(kode).await? else {
+        return Ok(false);
+    };
+    match render_sertifikat_terklaim(&cert).await {
+        Ok(()) => Ok(true),
+        Err(galat) => {
+            let _ = gagalkan_render(&cert.code).await;
+            Err(galat)
+        }
+    }
+}
+
+/// Satu putaran pekerja render: pindai antrean macet lalu render satu per satu.
+/// Kegagalan satu baris dicatat dan dilewati; jumlah sukses dikembalikan.
+pub async fn render_sertifikat_tertunda(limit: u64) -> Hasil<u64> {
+    let rows = daftar_render_tersangkut(limit).await?;
+    let mut selesai = 0u64;
+    for row in rows {
+        match render_sertifikat_kode(&row.code).await {
+            Ok(true) => selesai += 1,
+            Ok(false) => {}
+            Err(galat) => {
+                tracing::warn!(kode = %row.code, error = %galat.pesan, "render sertifikat gagal");
+            }
+        }
+    }
+    Ok(selesai)
 }
 
 #[derive(Clone, Debug)]

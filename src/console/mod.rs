@@ -1,5 +1,6 @@
 mod demo;
 mod inspire;
+mod sertifikat;
 
 use laravel::schedule::{self, Schedule};
 
@@ -22,6 +23,13 @@ fn schedule(schedule: &mut Schedule) {
         .name("pembayaran-rekonsiliasi")
         .every_minute()
         .without_overlapping();
+
+    // Belajar: render antrean PDF sertifikat (unggah, media, email) tiap menit.
+    schedule
+        .call(render_sertifikat_tertunda)
+        .name("belajar-sertifikat-render")
+        .every_minute()
+        .without_overlapping();
 }
 
 /// Satu putaran kirim email invoice yang jatuh tempo (gagal dicatat, jadwal
@@ -37,6 +45,14 @@ async fn kirim_email_invoice_tertunda() -> laravel::Result<()> {
 async fn rekonsiliasi_pending() -> laravel::Result<()> {
     if let Err(galat) = crate::modules::pembayaran::actions::rekonsiliasi_pending(50).await {
         tracing::warn!(error = %galat, "rekonsiliasi pembayaran pending gagal");
+    }
+    Ok(())
+}
+
+/// Satu putaran render antrean sertifikat.
+async fn render_sertifikat_tertunda() -> laravel::Result<()> {
+    if let Err(galat) = crate::modules::belajar::actions::render_sertifikat_tertunda(10).await {
+        tracing::warn!(error = %galat, "render sertifikat tertunda gagal");
     }
     Ok(())
 }

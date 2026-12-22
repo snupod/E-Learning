@@ -79,6 +79,13 @@ impl Penyimpan for PenyimpanUji {
                 .ok_or_else(|| Galat::baru(JenisGalat::TidakAda, "Objek uji tidak ada di penyimpan tiruan"))
         })
     }
+
+    fn unggah<'a>(&'a self, key: &'a str, isi: &'a [u8]) -> MasaDepan<'a, Result<(), Galat>> {
+        Box::pin(async move {
+            self.objek.lock().unwrap().insert(key.to_owned(), isi.to_vec());
+            Ok(())
+        })
+    }
 }
 
 /// Pasang tiruan penyimpan pada aplikasi uji; mengembalikan pegangan
