@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use app::kernel::kontrak::pemeriksa_tugas_kursus::HitunganTugas;
 use app::modules::katalog::domain::{FaktaKelengkapan, FaktaKursus, FaktaLecture, JenisLecture, hitung_kelengkapan};
 use app::testing::performa::periksa;
 
@@ -30,9 +31,9 @@ fn performa_katalog_kelengkapan() {
             };
             10_000
         ],
-        ada_tugas_mcq_bermuat: false,
+        tugas: HitunganTugas::default(),
     };
     let hasil = hitung_kelengkapan(&fakta_penuh(), &kurikulum);
-    assert_eq!(hasil.items.len(), 5);
+    assert_eq!(hasil.items.len(), 6);
     periksa("katalog_kelengkapan", Duration::from_secs(5), mulai.elapsed());
 }

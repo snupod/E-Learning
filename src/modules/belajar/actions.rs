@@ -29,6 +29,7 @@ use super::models::{
     Note, PosisiMeta, QuizAttempt, TemplateMeta,
 };
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::pemeriksa_tugas_kursus::{HitunganTugas, PetaKurikulum};
 use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pendaftar_media::{BerkasSertifikat, PendaftarMedia};
 use crate::kernel::kontrak::pengirim_notifikasi::{PengirimNotifikasi, RefTujuan};
@@ -1588,6 +1589,85 @@ pub async fn ubah_tugas(pelaku: &Pelaku, assignment_id: u64, tambal: TugasTambal
 pub async fn hapus_tugas(pelaku: &Pelaku, assignment_id: u64) -> Hasil<()> {
     let (assignment, _course) = ambil_assignment_manager(pelaku, assignment_id).await?;
     assignment.delete().await.map_err(sistem)
+}
+
+/// API publik katalog lewat kontrak kernel `PemeriksaTugasKursus`: hitungan
+/// tugas satu kursus untuk checklist kelengkapan (esai dan MCQ bermuatan soal).
+pub async fn hitung_tugas_kursus(course_id: u64) -> Hasil<HitunganTugas> {
+    let daftar = Assignment::query()
+        .filter(Assignment::course_id.eq(course_id))
+        .get()
+        .await
+        .map_err(sistem)?;
+    let mcq_ids: Vec<u64> = daftar
+        .iter()
+        .filter(|a| JenisTugas::dari_str(&a.assignment_type) == Some(JenisTugas::Mcq))
+        .map(|a| a.id)
+        .collect();
+    let peta_soal = daftar_soal_per_tugas(&mcq_ids).await?;
+    let mut hasil = HitunganTugas::default();
+    for tugas in &daftar {
+        match JenisTugas::dari_str(&tugas.assignment_type) {
+            Some(JenisTugas::Essay) => hasil.esai += 1,
+            Some(JenisTugas::Mcq) if peta_soal.get(&tugas.id).is_some_and(|soal| !soal.is_empty()) => {
+                hasil.mcq_bermuat += 1;
+            }
+            _ => {}
+        }
+    }
+    Ok(hasil)
+}
+
+/// API publik katalog lewat kontrak kernel `PemeriksaTugasKursus`: salin tugas
+/// beserta soalnya ke kursus baru, memetakan penempatan bab/sub-bab ke id hasil
+/// salinan kurikulum. Pengumpulan siswa tidak ikut disalin.
+pub async fn salin_tugas_kursus(asal: u64, tujuan: u64, peta: &PetaKurikulum) -> Hasil<()> {
+    let course_tujuan = ambil_course(tujuan).await?;
+    let daftar = Assignment::query()
+        .filter(Assignment::course_id.eq(asal))
+        .order_by(Assignment::order)
+        .order_by(Assignment::id)
+        .get()
+        .await
+        .map_err(sistem)?;
+    let ids: Vec<u64> = daftar.iter().map(|a| a.id).collect();
+    let peta_soal = daftar_soal_per_tugas(&ids).await?;
+    for tugas in daftar {
+        let section_id = tugas.section_id.and_then(|id| peta.section_baru(id));
+        let sub_section_id = tugas.sub_section_id.and_then(|id| peta.sub_section_baru(id));
+        let baru = create!(Assignment {
+            course_id: tujuan,
+            mentor_id: course_tujuan.mentor_id,
+            sub_section_id,
+            section_id,
+            order: tugas.order,
+            title: tugas.title.clone(),
+            instructions: tugas.instructions.clone(),
+            assignment_type: tugas.assignment_type.clone(),
+            is_preview: tugas.is_preview,
+            due_at: tugas.due_at,
+            max_score: tugas.max_score,
+            pass_score: tugas.pass_score,
+            max_attempts: tugas.max_attempts,
+            show_answers: tugas.show_answers,
+        })
+        .await
+        .map_err(sistem)?;
+        for soal in peta_soal.get(&tugas.id).into_iter().flatten() {
+            create!(AssignmentQuestion {
+                assignment_id: baru.id,
+                prompt: soal.prompt.clone(),
+                options: soal.options.clone(),
+                correct_index: soal.correct_index,
+                is_multi: soal.is_multi,
+                correct_indexes: soal.correct_indexes.clone(),
+                order: soal.order,
+            })
+            .await
+            .map_err(sistem)?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn daftar_tugas_mentor(pelaku: &Pelaku, course_id: u64) -> Hasil<Vec<TugasLengkap>> {

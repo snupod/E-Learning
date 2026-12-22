@@ -1,5 +1,7 @@
-//! Checklist kelengkapan kursus ala Udemy (5 item). Murni: fakta dibaca
-//! lapisan actions dari database, penilaian ada di sini.
+//! Checklist kelengkapan kursus ala Udemy. Murni: fakta dibaca lapisan
+//! actions dari database, penilaian ada di sini.
+
+use crate::kernel::kontrak::pemeriksa_tugas_kursus::HitunganTugas;
 
 use super::kurikulum::JenisLecture;
 
@@ -25,13 +27,13 @@ pub struct FaktaLecture {
     pub soal_terisi: bool,
 }
 
-/// Fakta kurikulum: hitungan section dan ringkasan lecture.
+/// Fakta kurikulum: hitungan section, ringkasan lecture, dan tugas dari modul
+/// belajar (dipasok lewat kontrak `PemeriksaTugasKursus`).
 #[derive(Clone, Debug, Default)]
 pub struct FaktaKelengkapan {
     pub jumlah_section: u64,
     pub lectures: Vec<FaktaLecture>,
-    /// Tugas MCQ bermuatan soal dari modul belajar (dipasok lewat kontrak).
-    pub ada_tugas_mcq_bermuat: bool,
+    pub tugas: HitunganTugas,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,7 +71,8 @@ pub fn hitung_kelengkapan(fakta: &FaktaKursus, kurikulum: &FaktaKelengkapan) -> 
         .lectures
         .iter()
         .any(|l| l.jenis == JenisLecture::Quiz && l.soal_terisi)
-        || kurikulum.ada_tugas_mcq_bermuat;
+        || kurikulum.tugas.mcq_bermuat > 0;
+    let tugas_selesai = kurikulum.tugas.esai + kurikulum.tugas.mcq_bermuat > 0;
 
     let items = vec![
         item(
@@ -96,6 +99,11 @@ pub fn hitung_kelengkapan(fakta: &FaktaKursus, kurikulum: &FaktaKelengkapan) -> 
             "quiz",
             "Minimal satu kuis — tugas pilihan ganda juga dihitung sebagai kuis",
             kuis_selesai,
+        ),
+        item(
+            "tugas",
+            "Tugas/kuis latihan: minimal satu tugas esai atau pilihan ganda berisi soal",
+            tugas_selesai,
         ),
     ];
     let siap = items.iter().all(|i| i.selesai);

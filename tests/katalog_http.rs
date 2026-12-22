@@ -164,6 +164,23 @@ async fn alur_katalog_mentor_buat_kurikulum_kuis_submit_admin_approve_tampil_pub
         .assert_ok()
         .assert_json_path("type", "quiz");
 
+    // Tambah tugas pilihan ganda bermuatan soal: item kelengkapan tugas/kuis latihan.
+    app.post(format!("/api/mentor/courses/{course_id}/assignments"))
+        .with_cookies_from(&mentor_login)
+        .json(json!({
+            "title": "Latihan Pilihan Ganda",
+            "instructions": "Kerjakan latihan berikut dengan teliti",
+            "type": "mcq",
+            "section_id": section_id,
+            "questions": [{
+                "prompt": "Berapa hasil dua tambah dua?",
+                "options": ["4", "5"],
+                "correct_index": 0,
+            }],
+        }))
+        .await
+        .assert_ok();
+
     // Checklist kelengkapan harus siap sebelum submit.
     app.get(format!("/api/mentor/courses/{course_id}/completeness"))
         .with_cookies_from(&mentor_login)
