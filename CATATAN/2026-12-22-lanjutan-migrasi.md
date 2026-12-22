@@ -114,6 +114,8 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     localStorage, nav horizontal lama dihapus dari halaman. Verifikasi:
     typecheck/lint/build hijau dan 15 test web Rust lulus pasca-merge.
 - Agen yang masih berjalan: tidak ada.
+- **Suite penuh terakhir di `main` setelah semua merge: 43 suite, 0 gagal**
+  (clippy bersih, npm typecheck/lint/build hijau).
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
   dilakukan; toast notifikasi dan penyimpanan posisi YouTube belum diport.
 - Tabel TUGAS "Paritas web lanjutan" tetap `Berjalan` sampai uji manual itu.
