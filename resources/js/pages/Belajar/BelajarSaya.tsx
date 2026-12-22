@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { BookOpen, GraduationCap } from 'lucide-react';
+import { BookOpen, Download, GraduationCap } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
@@ -18,6 +18,22 @@ interface KursusSaya {
     thumbnail_url: string | null;
 }
 
+interface TransaksiSaya {
+    id: number;
+    order_id: string;
+    course_id: number;
+    course_title: string | null;
+    gross_amount: number;
+    status: string;
+    created_at: string;
+    invoice_number: string | null;
+}
+
+interface DaftarTransaksi {
+    items: TransaksiSaya[];
+    total: number;
+}
+
 interface SertifikatRingkas {
     id: number;
     code: string;
@@ -28,16 +44,16 @@ interface SertifikatRingkas {
     pdf_url: string | null;
 }
 
-type Tab = 'kursus' | 'sertifikat';
+type Tab = 'kursus' | 'transaksi' | 'sertifikat';
 
-async function unduhPdf(url: string, code: string): Promise<void> {
+async function unduhBerkas(url: string, nama: string): Promise<void> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = objUrl;
-    a.download = `sertifikat-${code}.pdf`;
+    a.download = nama;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -74,7 +90,64 @@ function Lencana({ children, selesai }: { children: string; selesai: boolean }) 
     );
 }
 
-export default function BelajarSaya({ kursus, sertifikat }: { kursus: KursusSaya[]; sertifikat: SertifikatRingkas[] }) {
+/** Chip status transaksi: paritas Stamp lama (settlement = terbit, lainnya = info). */
+function LencanaStatus({ status }: { status: string }) {
+    return (
+        <span
+            className={
+                status === 'settlement'
+                    ? 'inline-flex items-center gap-1 rounded-full bg-[#eef2ff] px-2.5 py-1 text-[11px] leading-none font-bold tracking-[0.06em] text-[#2f57ef] uppercase'
+                    : 'inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] leading-none font-bold tracking-[0.06em] text-slate-600 uppercase'
+            }
+        >
+            {status}
+        </span>
+    );
+}
+
+/** Tombol unduh invoice PDF; kosong (—) bila invoice belum terbit. */
+function InvoiceDownload({ orderId, invoiceNumber }: { orderId: string; invoiceNumber: string | null }) {
+    const [mengunduh, setMengunduh] = useState(false);
+    const [gagal, setGagal] = useState(false);
+
+    if (!invoiceNumber) return <span className="text-xs text-[#556475]">—</span>;
+
+    const unduh = async () => {
+        setMengunduh(true);
+        setGagal(false);
+        try {
+            await unduhBerkas(`/api/invoices/${encodeURIComponent(orderId)}/pdf`, `${invoiceNumber}.pdf`);
+        } catch {
+            setGagal(true);
+        } finally {
+            setMengunduh(false);
+        }
+    };
+
+    return (
+        <span className="inline-flex flex-col items-start gap-1">
+            <Button type="button" variant="outline" size="sm" disabled={mengunduh} onClick={() => void unduh()}>
+                <Download aria-hidden className="size-3.5" />
+                {mengunduh ? 'Mengunduh...' : 'Invoice PDF'}
+            </Button>
+            {gagal && (
+                <span className="text-[11px] font-semibold text-[#b00020]">
+                    Invoice gagal diunduh. Silakan coba lagi.
+                </span>
+            )}
+        </span>
+    );
+}
+
+export default function BelajarSaya({
+    kursus,
+    transaksi,
+    sertifikat,
+}: {
+    kursus: KursusSaya[];
+    transaksi: DaftarTransaksi;
+    sertifikat: SertifikatRingkas[];
+}) {
     const [tab, setTab] = useState<Tab>('kursus');
 
     return (
@@ -83,6 +156,9 @@ export default function BelajarSaya({ kursus, sertifikat }: { kursus: KursusSaya
             <div className="mt-6 flex flex-wrap gap-2">
                 <TabChip active={tab === 'kursus'} onClick={() => setTab('kursus')}>
                     Kursus Saya
+                </TabChip>
+                <TabChip active={tab === 'transaksi'} onClick={() => setTab('transaksi')}>
+                    Transaksi
                 </TabChip>
                 <TabChip active={tab === 'sertifikat'} onClick={() => setTab('sertifikat')}>
                     Sertifikat
@@ -194,6 +270,82 @@ export default function BelajarSaya({ kursus, sertifikat }: { kursus: KursusSaya
                         </div>
                     ))}
 
+                {tab === 'transaksi' &&
+                    (transaksi.items.length === 0 ? (
+                        <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-12 text-center shadow-sm">
+                            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-[#eef2ff] text-2xl">
+                                🧾
+                            </div>
+                            <p className="text-lg font-extrabold">Belum ada transaksi</p>
+                            <p className="mt-1.5 text-sm text-[#556475]">
+                                Kursus berbayar yang Anda beli akan tercatat di sini.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
+                            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-base font-extrabold">Riwayat Transaksi</h3>
+                                <span className="font-mono text-[11px] text-[#556475]">{transaksi.total} records</span>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[560px] text-left text-sm">
+                                    <thead>
+                                        <tr>
+                                            <th className="border-b border-[#e6e3f1] px-3 pb-2.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                                                Order
+                                            </th>
+                                            <th className="border-b border-[#e6e3f1] px-3 pb-2.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                                                Nilai
+                                            </th>
+                                            <th className="border-b border-[#e6e3f1] px-3 pb-2.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                                                Status
+                                            </th>
+                                            <th className="border-b border-[#e6e3f1] px-3 pb-2.5 text-right font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                                                Waktu
+                                            </th>
+                                            <th className="border-b border-[#e6e3f1] px-3 pb-2.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                                                Invoice
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {transaksi.items.map((t) => (
+                                            <tr
+                                                key={t.id}
+                                                className="border-b border-[#e6e3f1] transition-colors last:border-b-0 hover:bg-[#ebeffa] even:bg-[#ebeffa]/55"
+                                            >
+                                                <td className="px-3 py-2.5 align-middle">
+                                                    <span className="font-mono text-xs">
+                                                        {t.order_id.slice(0, 28)}…
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-2.5 align-middle">
+                                                    <span className="font-mono text-xs font-semibold">
+                                                        Rp{t.gross_amount.toLocaleString('id-ID')}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-2.5 align-middle">
+                                                    <LencanaStatus status={t.status} />
+                                                </td>
+                                                <td className="px-3 py-2.5 text-right align-middle">
+                                                    <span className="font-mono text-[11px] text-[#556475]">
+                                                        {new Date(t.created_at).toLocaleString('id-ID')}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-2.5 align-middle">
+                                                    <InvoiceDownload
+                                                        orderId={t.order_id}
+                                                        invoiceNumber={t.invoice_number}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    ))}
+
                 {tab === 'sertifikat' &&
                     (sertifikat.length === 0 ? (
                         <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-12 text-center shadow-sm">
@@ -222,7 +374,9 @@ export default function BelajarSaya({ kursus, sertifikat }: { kursus: KursusSaya
                                     {c.pdf_url && (
                                         <button
                                             type="button"
-                                            onClick={() => void unduhPdf(c.pdf_url as string, c.code)}
+                                            onClick={() =>
+                                                void unduhBerkas(c.pdf_url as string, `sertifikat-${c.code}.pdf`)
+                                            }
                                             className="mt-4 inline-block rounded-lg border border-[#d4dced] px-4 py-2 text-xs font-semibold hover:border-[#2f57ef] hover:text-[#2f57ef]"
                                         >
                                             Unduh PDF

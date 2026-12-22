@@ -3,6 +3,7 @@
 pub mod galat;
 pub mod pemenuh_order_ai;
 pub mod pengirim_notifikasi;
+pub mod penyedia_transaksi;
 pub mod penyedia_ulasan;
 pub mod penyimpan;
 pub mod waktu;
