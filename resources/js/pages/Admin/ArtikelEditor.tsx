@@ -56,8 +56,8 @@ const KONFIG_SANITASI = {
 
 /**
  * Port AdminArticleEditor lama ke props Inertia + tiptap.
- * Deviasi dari RichEditor lama: hanya @tiptap/react + starter-kit + image
- * (link/underline tidak dipasang), gambar via URL (presign milik modul
+ * Deviasi dari RichEditor lama: @tiptap/react + starter-kit + image
+ * (link/underline ikut starter-kit v3), gambar via URL (presign milik modul
  * media) — bukan unggah berkas seperti lama.
  */
 
@@ -259,14 +259,17 @@ function ToolBtn({ onClick, active, disabled, title, children }: ToolBtnProps) {
 
 const DIVIDER = <span aria-hidden className="mx-1 h-5 w-px bg-[#d4dced]" />;
 
-/** Editor tiptap minimal: starter-kit + image (URL), toolbar sama seperti RichEditor lama minus link/underline/unggah. */
+/** Editor tiptap ringkas: starter-kit (termasuk link/underline) + image (URL), seperti RichEditor lama minus unggah berkas. */
 function RichEditorLite({ value, onChange }: { value: string; onChange: (html: string) => void }) {
     const [, setTick] = useState(0);
     const [sourceMode, setSourceMode] = useState(false);
 
     const editor: Editor | null = useEditor({
         extensions: [
-            StarterKit.configure({ heading: { levels: [2, 3] } }),
+            StarterKit.configure({
+                heading: { levels: [2, 3] },
+                link: { openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } },
+            }),
             Image.configure({ HTMLAttributes: { alt: 'gambar artikel' } }),
         ],
         content: value || '',
@@ -286,6 +289,17 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
     if (!editor) return null;
     const chain = () => editor.chain().focus();
 
+    const setLink = () => {
+        const current = editor.getAttributes('link').href as string | undefined;
+        const url = window.prompt('Alamat tautan (https://…):', current ?? 'https://');
+        if (url === null) return;
+        if (url.trim() === '') {
+            chain().unsetLink().run();
+            return;
+        }
+        chain().setLink({ href: url.trim() }).run();
+    };
+
     const insertImage = () => {
         const url = window.prompt('Alamat gambar (https://…):', 'https://');
         if (url && url.trim() !== 'https://') chain().setImage({ src: url.trim() }).run();
@@ -299,6 +313,13 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
                 </ToolBtn>
                 <ToolBtn onClick={() => chain().toggleItalic().run()} active={editor.isActive('italic')} title="Miring">
                     <i>I</i>
+                </ToolBtn>
+                <ToolBtn
+                    onClick={() => chain().toggleUnderline().run()}
+                    active={editor.isActive('underline')}
+                    title="Garis bawah"
+                >
+                    <u>U</u>
                 </ToolBtn>
                 <ToolBtn onClick={() => chain().toggleStrike().run()} active={editor.isActive('strike')} title="Coret">
                     <s>S</s>
@@ -348,6 +369,9 @@ function RichEditorLite({ value, onChange }: { value: string; onChange: (html: s
                     {'</>'}
                 </ToolBtn>
                 {DIVIDER}
+                <ToolBtn onClick={setLink} active={editor.isActive('link')} title="Tautan">
+                    🔗
+                </ToolBtn>
                 <ToolBtn onClick={insertImage} title="Sisipkan gambar dari URL">
                     🖼️
                 </ToolBtn>

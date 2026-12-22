@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import DOMPurify from 'dompurify';
-import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, PlayCircle } from 'lucide-react';
+import { BookOpen, CheckCircle2, FileText, MessageCircleQuestion, NotebookPen, PlayCircle, Trophy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
@@ -681,6 +681,33 @@ function BagianDiskusi({ courseId, lectureId }: { courseId: number; lectureId: n
 // Halaman
 // ---------------------------------------------------------------------------
 
+/** CTA sertifikat saat seluruh materi selesai (percent >= 100), seperti IssueButton di frontend lama. */
+function BannerSertifikat({ courseId }: { courseId: number }) {
+    const form = useForm({ course_id: courseId });
+    return (
+        <section className="flex flex-wrap items-center gap-4 rounded-[12px] border border-[#c9d6ff] bg-[#eef2ff] px-5 py-4">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-[#2f57ef]">
+                <Trophy className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+                <p className="font-extrabold">Selamat! Seluruh materi selesai.</p>
+                <p className="mt-0.5 text-sm text-[#556475]">
+                    Sertifikat kelulusan sudah siap diambil dan dapat diunduh di halaman sertifikat.
+                </p>
+            </div>
+            <Button
+                variant="violet"
+                size="sm"
+                className="text-xs"
+                disabled={form.processing}
+                onClick={() => form.post('/sertifikat-saya/terbit', { preserveScroll: true })}
+            >
+                {form.processing ? 'Mencetak...' : 'Ambil Sertifikat'}
+            </Button>
+        </section>
+    );
+}
+
 function Learn({
     course,
     curriculum,
@@ -851,6 +878,7 @@ function Learn({
             </aside>
 
             <div className="min-w-0 flex-1 space-y-6">
+                {progres.percent >= 100 && <BannerSertifikat courseId={course.id} />}
                 {lecture ? (
                     <>
                         <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
