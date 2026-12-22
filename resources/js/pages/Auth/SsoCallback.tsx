@@ -7,7 +7,8 @@ import AuthLayout from '../../Layouts/AuthLayout';
  * Target redirect SSO (`domain::sso::url_pengembalian`:
  * `{origin}/callback?token=...`). Token dibaca dari URL, ditukar lewat
  * kontrak existing `POST /auth/sso/exchange` (JSON, grup web), lalu lanjut
- * ke `/ai`; gagal tampilkan pesan tanpa membocorkan isi token.
+ * ke panel sesuai peran pengguna; gagal tampilkan pesan tanpa membocorkan
+ * isi token.
  */
 function xsrfToken(): string | undefined {
     const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
@@ -42,7 +43,9 @@ export default function SsoCallback() {
                     body: JSON.stringify({ token }),
                 });
                 if (!res.ok) throw new Error('exchange gagal');
-                router.visit('/ai');
+                const data = (await res.json()) as { user?: { role?: string } };
+                const peran = data.user?.role;
+                router.visit(peran === 'admin' ? '/admin' : peran === 'mentor' ? '/mentor' : '/belajar');
             } catch {
                 setGalat('Token SSO tidak valid atau sudah kedaluwarsa. Silakan masuk kembali.');
             }
