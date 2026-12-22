@@ -6,29 +6,35 @@ use laravel::auth::Authenticate;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::routing::Router;
-use laravel::time::Timestamp;
 use serde::Serialize;
 
-use super::super::actions::{self, ThreadDiskusi};
+use super::super::actions::{self, RingkasanKursusTanyaJawab, RingkasanUlasanKursus, ThreadDiskusi};
 use super::diskusi::ThreadDto;
 use super::ulasan::UlasanDto;
 use super::{pelaku, terdaftar};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::modules::identitas::models::User;
-use crate::modules::katalog::models::Course;
 
 #[derive(Serialize)]
-pub struct BelumDto {
+pub struct KursusTanyaJawabDto {
     pub id: u64,
-    pub course_id: u64,
-    pub course_title: String,
-    pub lecture_id: Option<u64>,
-    pub lecture_title: Option<String>,
-    pub body: String,
-    pub created_at: Timestamp,
-    pub author_name: String,
-    pub author_role: String,
+    pub title: String,
+    pub slug: String,
+    pub jumlah_thread: u64,
+    pub belum_dijawab: u64,
+}
+
+impl From<&RingkasanKursusTanyaJawab> for KursusTanyaJawabDto {
+    fn from(k: &RingkasanKursusTanyaJawab) -> Self {
+        KursusTanyaJawabDto {
+            id: k.id,
+            title: k.title.clone(),
+            slug: k.slug.clone(),
+            jumlah_thread: k.jumlah_thread,
+            belum_dijawab: k.belum_dijawab,
+        }
+    }
 }
 
 #[laravel::query]
@@ -41,31 +47,17 @@ fn threads_dto(items: &[ThreadDiskusi]) -> Vec<ThreadDto> {
 }
 
 pub async fn tanya_jawab(user: Authenticated<User>, Query(query): Query<KueriTanyaJawab>) -> laravel::Result<Page> {
-    let belum_hasil = actions::daftar_belum_dijawab(&pelaku(&user), 50)
+    let pelaku = pelaku(&user);
+    let ringkasan = actions::ringkasan_tanya_jawab(&pelaku)
         .await
         .map_err(ke_galat_framework)?;
-    let belum: Vec<BelumDto> = belum_hasil
-        .items
-        .iter()
-        .map(|q| BelumDto {
-            id: q.thread.id,
-            course_id: q.thread.course_id,
-            course_title: q.course_title.clone(),
-            lecture_id: q.thread.lecture_id,
-            lecture_title: q.lecture_title.clone(),
-            body: q.thread.body.clone(),
-            created_at: q.thread.created_at,
-            author_name: q.author_name.clone(),
-            author_role: q.author_role.clone(),
-        })
-        .collect();
-    let total_belum = belum_hasil.total;
+    let kursus: Vec<KursusTanyaJawabDto> = ringkasan.iter().map(KursusTanyaJawabDto::from).collect();
 
     let mut threads: Vec<ThreadDto> = Vec::new();
     let mut course_title: Option<String> = None;
     if let Some(course_id) = query.course {
-        course_title = Course::find(course_id).await?.map(|c| c.title);
-        let hasil = actions::daftar_thread(&pelaku(&user), course_id, terdaftar(user.id, course_id).await?, 1, 50)
+        course_title = ringkasan.iter().find(|k| k.id == course_id).map(|k| k.title.clone());
+        let hasil = actions::daftar_thread(&pelaku, course_id, terdaftar(user.id, course_id).await?, 1, 50)
             .await
             .map_err(ke_galat_framework)?;
         threads = threads_dto(&hasil.items);
@@ -74,8 +66,7 @@ pub async fn tanya_jawab(user: Authenticated<User>, Query(query): Query<KueriTan
     Ok(inertia::render(
         "Mentor/TanyaJawab",
         props! {
-            belum,
-            total_belum,
+            kursus,
             threads,
             course_id => query.course,
             course_title,
@@ -121,14 +112,40 @@ pub struct KueriUlasan {
     pub page: Option<u64>,
 }
 
+#[derive(Serialize)]
+pub struct KursusUlasanDto {
+    pub id: u64,
+    pub title: String,
+    pub slug: String,
+    pub jumlah_ulasan: u64,
+    pub rata_rating: f64,
+}
+
+impl From<&RingkasanUlasanKursus> for KursusUlasanDto {
+    fn from(k: &RingkasanUlasanKursus) -> Self {
+        KursusUlasanDto {
+            id: k.id,
+            title: k.title.clone(),
+            slug: k.slug.clone(),
+            jumlah_ulasan: k.jumlah_ulasan,
+            rata_rating: k.rata_rating,
+        }
+    }
+}
+
 pub async fn ulasan(user: Authenticated<User>, Query(query): Query<KueriUlasan>) -> laravel::Result<Page> {
-    let hasil = actions::daftar_ulasan_mentor(&pelaku(&user), query.page.unwrap_or(1), 50)
+    let pelaku = pelaku(&user);
+    let hasil = actions::daftar_ulasan_mentor(&pelaku, query.page.unwrap_or(1), 50)
+        .await
+        .map_err(ke_galat_framework)?;
+    let ringkasan = actions::ringkasan_ulasan_mentor(&pelaku)
         .await
         .map_err(ke_galat_framework)?;
     let ulasan: Vec<UlasanDto> = hasil.items.iter().map(UlasanDto::from).collect();
+    let kursus: Vec<KursusUlasanDto> = ringkasan.iter().map(KursusUlasanDto::from).collect();
     let total = hasil.total;
     let page = hasil.page;
-    Ok(inertia::render("Mentor/Ulasan", props! { ulasan, total, page }))
+    Ok(inertia::render("Mentor/Ulasan", props! { ulasan, total, page, kursus }))
 }
 
 #[laravel::input]

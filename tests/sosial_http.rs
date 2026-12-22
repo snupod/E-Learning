@@ -4,7 +4,7 @@
 
 use app::modules::identitas::models::{Role, User};
 use app::modules::katalog::models::Course;
-use app::modules::sosial::models::Notification;
+use app::modules::sosial::models::{Discussion, DiscussionReply, Notification, Review};
 use laravel::db::Json;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -364,6 +364,144 @@ async fn sukses_sosial_hapus_diskusi_balasan_ulasan_dan_notifikasi(app: Applicat
         .assert_json_path("success", true);
     app.assert_database_missing("notifications", json!({ "id": notif.id }))
         .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_sosial_http_halaman_mentor_tanya_jawab_dan_ulasan(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let _queue = queue::fake();
+
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let penilai = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_mentor = masuk(&app, &mentor).await;
+
+    let course = create!(Course {
+        title: "Kursus Halaman Mentor Sosial",
+        slug: format!("halaman-mentor-sosial-{}", mentor.id),
+        summary: "Ringkasan uji halaman mentor",
+        description: "Deskripsi uji HTTP halaman mentor sosial.",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+
+    // Dua thread: satu sudah dijawab mentor, satu belum.
+    let thread_dijawab = create!(Discussion {
+        body: "Pertanyaan yang sudah dijawab",
+        course_id: course.id,
+        user_id: siswa.id,
+        ..
+    })
+    .await?;
+    create!(DiscussionReply {
+        body: "Jawaban mentor",
+        thread_id: thread_dijawab.id,
+        user_id: mentor.id,
+        ..
+    })
+    .await?;
+    create!(Discussion {
+        body: "Pertanyaan yang belum dijawab",
+        course_id: course.id,
+        user_id: siswa.id,
+        ..
+    })
+    .await?;
+
+    // Dua ulasan: 5 dan 4 -> rata-rata 4.5.
+    create!(Review {
+        rating: 5,
+        review: "Materi sangat bagus",
+        course_id: course.id,
+        user_id: siswa.id,
+        ..
+    })
+    .await?;
+    create!(Review {
+        rating: 4,
+        review: "Materi cukup bagus",
+        course_id: course.id,
+        user_id: penilai.id,
+        ..
+    })
+    .await?;
+
+    app.get("/mentor/tanya-jawab")
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Mentor/TanyaJawab")
+        .has("kursus")
+        .has("threads")
+        .first("kursus", |k| {
+            k.equals("id", course.id)
+                .equals("title", "Kursus Halaman Mentor Sosial")
+                .equals("belum_dijawab", 1)
+                .equals("jumlah_thread", 2)
+                .etc()
+        })
+        .etc();
+
+    app.get(format!("/mentor/tanya-jawab?course={}", course.id))
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Mentor/TanyaJawab")
+        .equals("course_id", course.id)
+        .equals("course_title", "Kursus Halaman Mentor Sosial")
+        .has_count("threads", 2)
+        .etc();
+
+    app.get("/mentor/ulasan")
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Mentor/Ulasan")
+        .has("ulasan")
+        .equals("total", 2)
+        .first("kursus", |k| {
+            k.equals("id", course.id)
+                .equals("title", "Kursus Halaman Mentor Sosial")
+                .equals("jumlah_ulasan", 2)
+                .equals("rata_rating", 4.5)
+                .etc()
+        })
+        .etc();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_sosial_http_halaman_mentor_tanpa_login_dan_siswa(app: Application) -> laravel::Result<()> {
+    // Tanpa sesi: halaman panel mentor dialihkan ke halaman masuk.
+    app.get("/mentor/tanya-jawab").await.assert_redirect();
+    app.get("/mentor/ulasan").await.assert_redirect();
+
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_siswa = masuk(&app, &siswa).await;
+
+    // Siswa biasa bukan mentor/admin: gerbang peran menolak 403.
+    app.get("/mentor/tanya-jawab")
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_forbidden();
+    app.get("/mentor/ulasan")
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_forbidden();
 
     Ok(())
 }
