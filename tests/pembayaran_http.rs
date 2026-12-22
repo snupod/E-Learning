@@ -330,3 +330,129 @@ async fn sukses_webhook_pembayaran_bertanda_tangan_valid_settlement_terapply(app
 
     Ok(())
 }
+
+#[laravel::test]
+async fn sukses_pembayaran_ekspor_csv_pendapatan_mentor_dan_payout_admin(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let _queue = queue::fake();
+
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let login_mentor = masuk(&app, &mentor).await;
+    let login_siswa = masuk(&app, &siswa).await;
+    let login_admin = masuk(&app, &admin).await;
+
+    let course = create!(Course {
+        title: "Kursus CSV Pembayaran",
+        slug: format!("http-csv-pembayaran-{}", mentor.id),
+        summary: "Ringkasan uji CSV",
+        description: "Deskripsi uji HTTP yang cukup panjang",
+        price: 100_000,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    let payment = create!(Payment {
+        user_id: siswa.id,
+        course_id: course.id,
+        mentor_id: mentor.id,
+        order_id: "CSV-ORDER-UJI-1".to_owned(),
+        gross_amount: 100_000,
+        coupon_code: None::<String>,
+        discount_amount: 0,
+        status: "settlement",
+        snap_token: "",
+        redirect_url: "",
+        payment_type: "",
+        settled_at: None::<laravel::time::Timestamp>,
+        fulfillment_pending: false,
+        ..
+    })
+    .await?;
+    create!(EarningsLedger {
+        transaction_id: payment.id,
+        mentor_id: mentor.id,
+        gross: 100_000,
+        platform_fee_percent: 10.0,
+        net: 90_000,
+        settled_at: None::<laravel::time::Timestamp>,
+        ..
+    })
+    .await?;
+
+    // CSV pendapatan mentor: header + baris ledger dengan order dan nilai.
+    let ekspor = app
+        .get("/api/payments/mentor/earnings.csv")
+        .with_cookies_from(&login_mentor)
+        .await;
+    ekspor
+        .assert_ok()
+        .assert_header_contains("content-type", "text/csv")
+        .assert_header_contains("content-disposition", "pendapatan.csv");
+    let csv = ekspor.text();
+    assert!(csv.starts_with('\u{feff}'), "CSV ekspor memakai BOM UTF-8");
+    assert!(csv.contains("order_id,settled_at,gross,fee,net"), "header CSV: {csv}");
+    assert!(csv.contains("CSV-ORDER-UJI-1"), "baris order: {csv}");
+    assert!(
+        csv.contains("\"100000\",\"10000\",\"90000\""),
+        "nilai gross/fee/net: {csv}"
+    );
+
+    // Bukan mentor: ditolak.
+    app.get("/api/payments/mentor/earnings.csv")
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_forbidden();
+
+    // Payout admin lalu ekspor CSV-nya.
+    app.post("/api/admin/payouts")
+        .with_cookies_from(&login_admin)
+        .json(json!({
+            "mentor_id": mentor.id,
+            "amount": 50_000,
+            "bank_info": "BCA 1234567890 a.n. Mentor CSV"
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("status", "paid");
+
+    let ekspor_payout = app
+        .get("/api/admin/payouts/export?status=paid")
+        .with_cookies_from(&login_admin)
+        .await;
+    ekspor_payout
+        .assert_ok()
+        .assert_header_contains("content-type", "text/csv")
+        .assert_header_contains("content-disposition", "payouts.csv");
+    let csv_payout = ekspor_payout.text();
+    assert!(csv_payout.contains(mentor.name.as_str()), "nama mentor: {csv_payout}");
+    assert!(csv_payout.contains("50000"), "jumlah payout: {csv_payout}");
+    assert!(csv_payout.contains("paid"), "status payout: {csv_payout}");
+
+    // Filter status lain: baris paid tidak ikut.
+    let kosong = app
+        .get("/api/admin/payouts/export?status=pending")
+        .with_cookies_from(&login_admin)
+        .await;
+    kosong.assert_ok();
+    assert!(!kosong.text().contains(mentor.name.as_str()));
+
+    // Status tak dikenal -> 422; non-admin -> 403.
+    app.get("/api/admin/payouts/export?status=entah")
+        .with_cookies_from(&login_admin)
+        .await
+        .assert_unprocessable();
+    app.get("/api/admin/payouts/export")
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}

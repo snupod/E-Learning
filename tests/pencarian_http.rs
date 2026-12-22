@@ -204,6 +204,223 @@ async fn pencarian_filter_q_kategori_dan_tingkat(app: Application) -> laravel::R
     Ok(())
 }
 
+#[laravel::test]
+async fn pencarian_paginasi_limit_halaman_dan_batas_jendela(app: Application) -> laravel::Result<()> {
+    buat_dataset().await?;
+    let _http = client::fake().with("*", client::failed_connection());
+
+    // Halaman kedua dengan limit 2: total tetap 3, satu item tersisa.
+    app.get("/api/search/courses?sort=popular&limit=2&page=2")
+        .await
+        .assert_ok()
+        .assert_json_path("total", 3)
+        .assert_json_path("page", 2)
+        .assert_json_path("limit", 2)
+        .assert_json_count_at("items", 1)
+        .assert_json_path("items.0.title", "Rust Dasar");
+
+    // Halaman di luar jendela 10.000 ditolak domain (422).
+    app.get("/api/search/courses?page=10001").await.assert_unprocessable();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pencarian_free_only_dan_filter_bahasa(app: Application) -> laravel::Result<()> {
+    let data = buat_dataset().await?;
+    let mentor = pengguna(Role::Mentor).await?;
+    let _http = client::fake().with("*", client::failed_connection());
+
+    // Satu kursus berbahasa Inggris berbayar menambah keragaman filter.
+    create!(Course {
+        title: "English Course",
+        slug: "english-course-uji",
+        summary: "Kursus bahasa Inggris",
+        description: "Deskripsi kursus bahasa Inggris untuk pencarian uji.",
+        price: 50_000,
+        difficulty: "beginner",
+        language: "en",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        students_count: 1,
+        mentor_id: mentor.id,
+        category_id: Some(data.kat1.id),
+        ..
+    })
+    .await?;
+
+    app.get("/api/search/courses?free_only=true")
+        .await
+        .assert_ok()
+        .assert_json_path("total", 2);
+    app.get("/api/search/courses?language=en")
+        .await
+        .assert_ok()
+        .assert_json_path("total", 1)
+        .assert_json_path("items.0.title", "English Course");
+    app.get("/api/search/courses?language=id")
+        .await
+        .assert_ok()
+        .assert_json_path("total", 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pencarian_pemutus_terbuka_setelah_tiga_kegagalan_beruntun(app: Application) -> laravel::Result<()> {
+    buat_dataset().await?;
+    let http = client::fake().with("*", client::failed_connection());
+
+    // Tiga kegagalan beruntun membuka pemutus 30 detik.
+    for _ in 0..3 {
+        app.get("/api/search/courses")
+            .await
+            .assert_ok()
+            .assert_json_path("source", "sql");
+    }
+    http.assert_sent_count(3);
+
+    // Selama pemutus terbuka: langsung fallback SQL tanpa memanggil ES.
+    app.get("/api/search/courses")
+        .await
+        .assert_ok()
+        .assert_json_path("source", "sql");
+    http.assert_sent_count(3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pencarian_pemutus_terbuka_langsung_dari_cache(app: Application) -> laravel::Result<()> {
+    buat_dataset().await?;
+    let http = client::fake().with("*", client::failed_connection());
+
+    // Keadaan pemutus dibaca dari cache framework; isi terbuka paksa.
+    laravel::cache::put(
+        "pencarian:pemutus",
+        json!({ "gagal_beruntun": 3, "terbuka_sampai_ms": u64::MAX }),
+        std::time::Duration::from_secs(60),
+    )
+    .await?;
+
+    app.get("/api/search/courses")
+        .await
+        .assert_ok()
+        .assert_json_path("source", "sql");
+    http.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pencarian_jalur_es_palsu_membawa_highlight_dan_facet(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "*",
+        json!({
+            "hits": {
+                "total": { "value": 1, "relation": "eq" },
+                "hits": [{
+                    "_source": {
+                        "id": "7",
+                        "title": "Rust Dasar",
+                        "slug": "rust-dasar-uji",
+                        "summary": "Dasar Rust untuk pemula",
+                        "price": 0,
+                        "currency": "IDR",
+                        "status": "published",
+                        "isFree": true,
+                        "studentsCount": 5,
+                        "ratingAvg": 4.5,
+                        "ratingCount": 2,
+                        "mentorName": "Mentor Uji",
+                        "categoryName": "Pemrograman",
+                        "categoryId": "1",
+                        "difficulty": "beginner",
+                        "language": "id",
+                        "thumbnailKey": "",
+                        "featured": false,
+                        "createdAt": "2026-01-01T00:00:00Z"
+                    },
+                    "highlight": { "title": ["Rust <em>Dasar</em>"] }
+                }]
+            },
+            "aggregations": {
+                "categories": { "buckets": [{ "key": "1", "doc_count": 1 }] },
+                "free": { "doc_count": 1 }
+            }
+        }),
+    );
+
+    app.get("/api/search/courses?q=rust")
+        .await
+        .assert_ok()
+        .assert_json_path("source", "elasticsearch")
+        .assert_json_path("total", 1)
+        .assert_json_path("items.0.title", "Rust Dasar")
+        .assert_json_path("items.0.highlight.title.0", "Rust <em>Dasar</em>")
+        .assert_json_path("facets.free", 1)
+        .assert_json_path("facets.categories.0.id", "1")
+        .assert_json_path("facets.categories.0.count", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sinkron_kursus_dan_berkala_lewat_es_palsu(_app: Application) -> laravel::Result<()> {
+    use laravel::http::Method;
+
+    let mentor = pengguna(Role::Mentor).await?;
+    let terbit = buat_kursus(
+        mentor.id,
+        "Kursus Sinkron",
+        "kursus-sinkron-uji",
+        "Ringkasan sinkron",
+        0,
+        "beginner",
+        0,
+        None,
+        "published",
+    )
+    .await?;
+    let draft = buat_kursus(
+        mentor.id,
+        "Kursus Draft Sinkron",
+        "kursus-draft-sinkron-uji",
+        "Ringkasan draft sinkron",
+        0,
+        "beginner",
+        0,
+        None,
+        "draft",
+    )
+    .await?;
+
+    let http = client::fake().with("*", json!({ "acknowledged": true }));
+    app::modules::pencarian::actions::sinkronkan_satu_kursus(terbit.id)
+        .await
+        .expect("kursus terbit diindeks");
+    app::modules::pencarian::actions::sinkronkan_satu_kursus(draft.id)
+        .await
+        .expect("kursus draft dihapus dari indeks");
+    http.assert_sent_count(2);
+    http.assert_sent(|request| {
+        request.method() == Method::PUT && request.url().contains(&format!("_doc/{}", terbit.id))
+    });
+    http.assert_sent(|request| {
+        request.method() == Method::DELETE && request.url().contains(&format!("_doc/{}", draft.id))
+    });
+    drop(http);
+
+    // Sinkron berkala menelan kegagalan ES (pencarian memakai fallback SQL).
+    let _http_gagal = client::fake().with("*", client::failed_connection());
+    app::modules::pencarian::actions::sinkronkan_berkala()
+        .await
+        .expect("sinkron berkala tidak melempar saat ES mati");
+
+    Ok(())
+}
+
 /// Field query opsional bersifat lenient di framework (`Query<T>` di
 /// docs validation: nilai tak valid dijatuhkan ke fallback) — jadi
 /// `difficulty=expert`/`sort=acak` berperilaku seperti tanpa filter itu,

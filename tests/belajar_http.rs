@@ -4,7 +4,7 @@
 //! dibawa ke grup api); peran dibuat eksplisit lewat factory.
 
 use app::events::KursusDiikuti;
-use app::modules::belajar::models::Enrollment;
+use app::modules::belajar::models::{Enrollment, QuizAttempt};
 use app::modules::identitas::models::{Role, User};
 use app::modules::katalog::models::{Course, Lecture, Quiz, QuizQuestion, Section};
 use app::modules::pengaturan::models::AuditLog;
@@ -372,6 +372,289 @@ async fn gagal_belajar_http_tanpa_login_dan_kursus_berbayar_ditolak(app: Applica
         .json(json!({ "course_id": 999_999_999 }))
         .await
         .assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_belajar_admin_grant_peserta_dan_statistik_kuis(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let _queue = queue::fake();
+
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let mentor_lain = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true, name: "Peserta Grant" }).await?;
+    let login_mentor = masuk(&app, &mentor).await;
+    let login_siswa = masuk(&app, &siswa).await;
+
+    let course = create!(Course {
+        title: "Kursus Grant HTTP",
+        slug: format!("http-grant-{}", mentor.id),
+        summary: "Ringkasan uji grant",
+        description: "Deskripsi uji HTTP yang cukup panjang",
+        price: 100_000,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    let section = create!(Section {
+        title: "Bab Grant",
+        order: 0,
+        course_id: course.id,
+        ..
+    })
+    .await?;
+    let kuis_lecture = create!(Lecture {
+        title: "Kuis Statistik",
+        lecture_type: "quiz",
+        order: 0,
+        course_id: course.id,
+        section_id: section.id,
+        ..
+    })
+    .await?;
+    let quiz = create!(Quiz {
+        pass_score: 70,
+        max_attempts: 3,
+        show_answers: true,
+        lecture_id: kuis_lecture.id,
+        ..
+    })
+    .await?;
+    create!(QuizQuestion {
+        prompt: "Satu tambah satu?",
+        question_type: "mcq",
+        options: Some(Json(vec!["1".to_owned(), "2".to_owned()])),
+        answer_index: Some(1),
+        order: 0,
+        quiz_id: quiz.id,
+        ..
+    })
+    .await?;
+
+    // Admin memberi akses manual ke kursus berbayar.
+    let grant = app
+        .post("/api/admin/enrollments/grant")
+        .acting_as(&admin)
+        .json(json!({ "user_id": siswa.id, "course_id": course.id }))
+        .await;
+    grant
+        .assert_ok()
+        .assert_json_path("user_id", siswa.id)
+        .assert_json_path("course_id", course.id)
+        .assert_json_path("source", "manual");
+    let enrollment_id = grant.json()["id"].as_u64().expect("enrollment.id wajib ada");
+
+    // Grant kedua idempoten: mengembalikan baris yang sama.
+    app.post("/api/admin/enrollments/grant")
+        .acting_as(&admin)
+        .json(json!({ "user_id": siswa.id, "course_id": course.id }))
+        .await
+        .assert_ok()
+        .assert_json_path("id", enrollment_id);
+
+    // Bukan admin: ditolak.
+    app.post("/api/admin/enrollments/grant")
+        .acting_as(&mentor)
+        .json(json!({ "user_id": siswa.id, "course_id": course.id }))
+        .await
+        .assert_forbidden();
+
+    // Mentor melihat pesertanya; siswa biasa ditolak.
+    app.get("/api/enrollments/mentor/participants")
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_json_path("0.user_id", siswa.id)
+        .assert_json_path("0.course_id", course.id)
+        .assert_json_path("0.course_title", "Kursus Grant HTTP");
+    app.get("/api/enrollments/mentor/participants")
+        .with_cookies_from(&login_siswa)
+        .await
+        .assert_forbidden();
+
+    // Dua percobaan: satu dinilai lulus, satu esai menunggu.
+    create!(QuizAttempt {
+        enrollment_id,
+        lecture_id: kuis_lecture.id,
+        user_id: siswa.id,
+        score: 100,
+        passed: true,
+        status: "auto",
+        ..
+    })
+    .await?;
+    create!(QuizAttempt {
+        enrollment_id,
+        lecture_id: kuis_lecture.id,
+        user_id: siswa.id,
+        score: 50,
+        passed: false,
+        status: "pending",
+        ..
+    })
+    .await?;
+
+    app.get(format!("/api/mentor/courses/{}/quiz-stats", course.id))
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_json_path("course.id", course.id)
+        .assert_json_path("summary.total_attempts", 1)
+        .assert_json_path("summary.total_passed", 1)
+        .assert_json_path("summary.overall_pass_rate", 100)
+        .assert_json_path("summary.avg_score", 100)
+        .assert_json_path("items.0.lecture_id", kuis_lecture.id)
+        .assert_json_path("items.0.attempts", 1)
+        .assert_json_path("items.0.passed", 1)
+        .assert_json_path("items.0.pending_essays", 1);
+
+    // Mentor lain bukan pengelola kursus ini.
+    app.get(format!("/api/mentor/courses/{}/quiz-stats", course.id))
+        .acting_as(&mentor_lain)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_belajar_tugas_esai_kumpul_nilai_lalu_ubah_dan_hapus(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let _queue = queue::fake();
+
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let mentor_lain = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_mentor = masuk(&app, &mentor).await;
+    let login_siswa = masuk(&app, &siswa).await;
+
+    let course = create!(Course {
+        title: "Kursus Tugas Esai HTTP",
+        slug: format!("http-tugas-esai-{}", mentor.id),
+        summary: "Ringkasan uji tugas esai",
+        description: "Deskripsi uji HTTP yang cukup panjang",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    let section = create!(Section {
+        title: "Bab Tugas",
+        order: 0,
+        course_id: course.id,
+        ..
+    })
+    .await?;
+    app.post("/api/enrollments")
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "course_id": course.id }))
+        .await
+        .assert_ok();
+
+    // Mentor membuat tugas esai terpasang di bab.
+    let buat = app
+        .post(format!("/api/mentor/courses/{}/assignments", course.id))
+        .with_cookies_from(&login_mentor)
+        .json(json!({
+            "title": "Esai Refleksi",
+            "instructions": "Tulis refleksi belajar Anda minimal satu paragraf.",
+            "type": "essay",
+            "section_id": section.id,
+            "max_score": 100,
+            "pass_score": 70,
+        }))
+        .await;
+    buat.assert_ok().assert_json_path("assignment.assignment_type", "essay");
+    let assignment_id = buat.json()["assignment"]["id"]
+        .as_u64()
+        .expect("assignment.id wajib ada");
+
+    // Mentor lain tidak boleh mengubah tugas ini.
+    app.patch(format!("/api/mentor/assignments/{assignment_id}"))
+        .acting_as(&mentor_lain)
+        .json(json!({ "title": "Coba Ambil Alih" }))
+        .await
+        .assert_forbidden();
+
+    // Ubah judul + batas nilai.
+    app.patch(format!("/api/mentor/assignments/{assignment_id}"))
+        .with_cookies_from(&login_mentor)
+        .json(json!({ "title": "Esai Refleksi Diubah", "max_score": 50 }))
+        .await
+        .assert_ok()
+        .assert_json_path("assignment.title", "Esai Refleksi Diubah")
+        .assert_json_path("assignment.max_score", 50);
+
+    // Siswa mengumpulkan esai.
+    let kumpul = app
+        .post(format!("/api/assignments/{assignment_id}/submit"))
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "text": "Refleksi saya selama belajar Rust dan HTTP API." }))
+        .await;
+    kumpul
+        .assert_ok()
+        .assert_json_path("submission.text", "Refleksi saya selama belajar Rust dan HTTP API.");
+    let submission_id = kumpul.json()["submission"]["id"]
+        .as_u64()
+        .expect("submission.id wajib ada");
+
+    // Mentor melihat pengumpulan, lalu menilai.
+    app.get(format!("/api/mentor/assignments/{assignment_id}/submissions"))
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_json_path("items.0.id", submission_id)
+        .assert_json_path("items.0.student_id", siswa.id)
+        .assert_json_path("items.0.student_name", siswa.name.as_str());
+
+    // Nilai melebihi max_score tugas -> 422 dari aturan domain.
+    app.post(format!(
+        "/api/mentor/assignments/{assignment_id}/submissions/{submission_id}/grade"
+    ))
+    .with_cookies_from(&login_mentor)
+    .json(json!({ "score": 80 }))
+    .await
+    .assert_unprocessable();
+
+    app.post(format!(
+        "/api/mentor/assignments/{assignment_id}/submissions/{submission_id}/grade"
+    ))
+    .with_cookies_from(&login_mentor)
+    .json(json!({ "score": 40, "feedback": "Perlu lebih rinci." }))
+    .await
+    .assert_ok()
+    .assert_json_path("submission.status", "graded")
+    .assert_json_path("submission.score", 40)
+    .assert_json_path("submission.feedback", "Perlu lebih rinci.")
+    .assert_json_path_where("submission.graded_at", |nilai: serde_json::Value| nilai.is_string());
+    app.assert_database_has(
+        "assignment_submissions",
+        json!({ "id": submission_id, "status": "graded", "score": 40 }),
+    )
+    .await;
+
+    // Hapus tugas: baris hilang.
+    app.delete(format!("/api/mentor/assignments/{assignment_id}"))
+        .with_cookies_from(&login_mentor)
+        .await
+        .assert_ok()
+        .assert_json_path("success", true);
+    app.assert_database_missing("assignments", json!({ "id": assignment_id }))
+        .await;
 
     Ok(())
 }

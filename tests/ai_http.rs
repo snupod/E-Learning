@@ -34,6 +34,21 @@ fn aplikasi_ai_terkonfigurasi() -> Application {
         .create()
 }
 
+const URL_AI_MEDICAL_UJI: &str = "https://ai-medical.uji.invalid/v1/chat";
+
+/// Aplikasi test dengan URL medical berbeda dari documents, agar relay
+/// medical bisa dibuktikan memakai kredensialnya sendiri.
+fn aplikasi_ai_medical() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("AI_DOCUMENTS_BASE_URL", URL_AI_UJI),
+            ("AI_DOCUMENTS_API_KEY", "kunci-uji"),
+            ("AI_MEDICAL_BASE_URL", URL_AI_MEDICAL_UJI),
+            ("AI_MEDICAL_API_KEY", "kunci-medis"),
+        ])
+        .create()
+}
+
 /// Balasan layanan gaya OpenAI dengan usage nyata (11/7/3 token).
 fn balasan_layanan_uji() -> serde_json::Value {
     json!({
@@ -569,4 +584,128 @@ async fn gagal_stream_sesi_orang_lain_error_forbidden(app: Application) -> larav
     app.assert_database_count("ai_messages", 0).await;
 
     Ok(())
+}
+
+#[laravel::test(app = aplikasi_ai_medical)]
+async fn sukses_relay_medical_memakai_url_dan_kunci_medical(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("ai-medical.uji.invalid/*", balasan_layanan_uji());
+    let siswa = pengguna(Role::Student).await?;
+
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "medical" }))
+        .await;
+    sesi.assert_ok().assert_json_path("tool", "medical");
+    let id_sesi = sesi.json()["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    app.post(format!("/api/ai/sessions/{id_sesi}/messages"))
+        .acting_as(&siswa)
+        .json(json!({ "text": "Gejala apa yang perlu diwaspadai?" }))
+        .await
+        .assert_ok()
+        .assert_json_path("assistantText", "Balasan layanan uji");
+
+    // Relay medical memakai URL + kunci medical, bukan documents.
+    http.assert_sent_count(1);
+    http.assert_sent(|request| {
+        request.url() == URL_AI_MEDICAL_UJI && request.has_header("authorization", "Bearer kunci-medis")
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_pesan_tamu_tanpa_konfigurasi_503_dan_kuota_tetap_terpakai(app: Application) {
+    // Lima percobaan gagal (503) tetap menaikkan pencacah kuota tamu;
+    // percobaan keenam ditolak 401 karena kuota habis.
+    for _ in 0..5 {
+        app.post("/api/ai/guest/message")
+            .with_ip([198, 51, 100, 9])
+            .json(json!({ "text": "Halo tamu tanpa layanan" }))
+            .await
+            .assert_status(503);
+    }
+    app.post("/api/ai/guest/message")
+        .with_ip([198, 51, 100, 9])
+        .json(json!({ "text": "Halo tamu tanpa layanan" }))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test(app = aplikasi_ai_terkonfigurasi)]
+async fn gagal_kirim_pesan_saldo_habis_402_tanpa_pesan_tersimpan(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("ai-documents.uji.invalid/*", balasan_layanan_uji());
+    let siswa = pengguna(Role::Student).await?;
+    let sesi = app
+        .post("/api/ai/sessions")
+        .acting_as(&siswa)
+        .json(json!({ "tool": "documents" }))
+        .await;
+    let id_sesi = sesi.json()["id"].as_u64().expect("buat sesi wajib membalas id");
+
+    // Kuota gratis harian habis dan saldo nol: relay dicoba, tagihan ditolak 402.
+    let tanggal = app::modules::ai::domain::langganan::tanggal_hari_ini(app::adaptor::waktu::sekarang());
+    create!(AiUsageDaily {
+        user_id: siswa.id,
+        date: tanggal,
+        user_messages: 20,
+        ..
+    })
+    .await?;
+
+    app.post(format!("/api/ai/sessions/{id_sesi}/messages"))
+        .acting_as(&siswa)
+        .json(json!({ "text": "Halo tanpa saldo" }))
+        .await
+        .assert_status(402);
+
+    http.assert_sent_count(1);
+    app.assert_database_count("ai_messages", 0).await;
+    app.assert_database_count("ai_credit_ledger", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_admin_ubah_pricing_put_dan_siswa_ditolak(app: Application) -> laravel::Result<()> {
+    let admin = pengguna(Role::Admin).await?;
+    let siswa = pengguna(Role::Student).await?;
+
+    // Siswa tidak boleh mengubah (maupun membaca) pricing.
+    app.put("/api/ai/billing/pricing")
+        .acting_as(&siswa)
+        .json(json!({ "taxPercent": 11 }))
+        .await
+        .assert_status(403);
+
+    app.put("/api/ai/billing/pricing")
+        .acting_as(&admin)
+        .json(json!({
+            "currency": "IDR",
+            "taxPercent": 11,
+            "topupProducts": [{ "id": "topup_kecil", "label": "Top Up Kecil", "amount": 10_000, "price": 9_000 }],
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("taxPercent", 11.0)
+        .assert_json_path("topupProducts.0.id", "topup_kecil")
+        .assert_json_path("topupProducts.0.amount", 10_000);
+
+    // Produk hasil ubah tampil di katalog produk pengguna biasa.
+    app.get("/api/ai/billing/products")
+        .acting_as(&siswa)
+        .await
+        .assert_ok()
+        .assert_json_fragment(json!({ "id": "topup_kecil", "amount": 10_000, "price": 9_000 }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_checkout_ai_tanpa_login_401(app: Application) {
+    app.post("/api/ai/billing/checkout")
+        .json(json!({ "productId": "topup_25k" }))
+        .await
+        .assert_unauthorized();
 }
