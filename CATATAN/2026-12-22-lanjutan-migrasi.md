@@ -98,6 +98,21 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
 
 ## Terblokir / lanjutan
 
+- **Audit paritas UI menyeluruh (`ff6e484`):** form tambah/ubah memakai modal
+  `Dialog` aksesibel baru (Kategori, Kupon, Pengguna, Kursus mentor), Learn
+  memakai percobaan terakhir + review per soal dengan kunci, pratinjau berkas
+  inline, YouTube resume + CC, hitung mundur kirim ulang kode, galat katalog
+  inline, avatar via media raw, polling sertifikat + toast, pencarian antrean
+  moderasi, halaman situs bertab, dan `app.html` (`lang=id`, favicon).
+  Verifikasi: suite penuh worktree hijau, clippy bersih, npm typecheck/lint/
+  build hijau.
+- **Masih belum (dengan alasan):** Google Sign-In resmi (kredensial OAuth),
+  halaman "Nilai Saya"/"Ulasan Saya" (butuh rute baru), builder mentor
+  lanjutan (drag reorder, kunci status, autosave), analitik pendapatan admin
+  per kursus + pagination tabel admin (butuh backend), 2 stat dashboard mentor
+  (perlu kontrak kernel), Radix Select (dependensi npm baru), dan tema gelap
+  (tidak diport sesuai instruksi).
+
 - **Paritas UI lanjutan (23 Des 2026, dua agen paralel):**
   - `ui-publik` (commit `eb300d5`): logo lama (`public/logo.png`,
     `favicon.png`) dipakai di Header/Footer, AuthLayout memakai Footer,
