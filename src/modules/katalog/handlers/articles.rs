@@ -6,7 +6,8 @@ use serde::Serialize;
 
 use super::super::actions;
 use super::super::domain::StatusArtikel;
-use super::super::models::Article;
+use super::super::models::{Article, ArticlePolicy};
+use super::pastikan_kepemilikan_artikel;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::modules::identitas::models::User;
 
@@ -140,10 +141,12 @@ pub struct UbahArtikel {
 }
 
 pub async fn update(
-    _user: Authenticated<User>,
+    user: Authenticated<User>,
     Params(id): Params<u64>,
     Valid(input): Valid<UbahArtikel>,
 ) -> laravel::Result<Json<ArtikelDto>> {
+    let Authenticated(me) = user;
+    pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::update).await?;
     let article = actions::ubah_artikel(
         id,
         actions::ArtikelTambal {
@@ -159,7 +162,9 @@ pub async fn update(
     Ok(Json(dto(&article, false)))
 }
 
-pub async fn destroy(_user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn destroy(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<serde_json::Value>> {
+    let Authenticated(me) = user;
+    pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::delete).await?;
     actions::hapus_artikel(id).await.map_err(ke_galat_framework)?;
     Ok(Json(serde_json::json!({ "success": true })))
 }

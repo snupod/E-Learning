@@ -3,10 +3,13 @@
 //! Pola sesi mengikuti `tests/smoke_grup.rs` (cookie login identitas
 //! dibawa ke grup api); peran dibuat eksplisit lewat factory.
 
+use app::events::KursusDiikuti;
 use app::modules::belajar::models::Enrollment;
 use app::modules::identitas::models::{Role, User};
 use app::modules::katalog::models::{Course, Lecture, Quiz, QuizQuestion, Section};
+use app::modules::pengaturan::models::AuditLog;
 use laravel::db::Json;
+use laravel::event;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::{mail, queue};
@@ -369,6 +372,114 @@ async fn gagal_belajar_http_tanpa_login_dan_kursus_berbayar_ditolak(app: Applica
         .json(json!({ "course_id": 999_999_999 }))
         .await
         .assert_status(422);
+
+    Ok(())
+}
+
+/// Kursus ringkas untuk uji event/audit enrollment.
+async fn kursus_uji(mentor_id: u64, label: &str) -> laravel::Result<Course> {
+    create!(Course {
+        title: format!("Kursus HTTP {label}"),
+        slug: format!("http-{label}-{mentor_id}"),
+        summary: "Ringkasan uji HTTP",
+        description: "Deskripsi uji HTTP yang cukup panjang",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id,
+        category_id: None,
+        ..
+    })
+    .await
+}
+
+#[laravel::test]
+async fn sukses_belajar_http_event_kursus_diikuti_hanya_saat_enrollment_baru(app: Application) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_siswa = masuk(&app, &siswa).await;
+    let kursus = kursus_uji(mentor.id, "event-enroll").await?;
+    let events = event::fake().only::<KursusDiikuti>();
+
+    app.post("/api/enrollments")
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "course_id": kursus.id }))
+        .await
+        .assert_ok();
+    events.assert_dispatched_times::<KursusDiikuti>(1);
+
+    // Duplikat ditolak sebelum baris dibuat: event tidak dikirim ulang.
+    app.post("/api/enrollments")
+        .with_cookies_from(&login_siswa)
+        .json(json!({ "course_id": kursus.id }))
+        .await
+        .assert_status(409);
+    events.assert_dispatched_times::<KursusDiikuti>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_belajar_http_grant_admin_mencatat_audit_dan_tidak_mengulang_event(
+    app: Application,
+) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let login_admin = masuk(&app, &admin).await;
+    let kursus = kursus_uji(mentor.id, "grant-audit").await?;
+
+    app.post("/api/admin/enrollments/grant")
+        .with_cookies_from(&login_admin)
+        .json(json!({ "user_id": siswa.id, "course_id": kursus.id }))
+        .await
+        .assert_ok();
+
+    let enrollment = Enrollment::first_where(Enrollment::user_id.eq(siswa.id) & Enrollment::course_id.eq(kursus.id))
+        .await?
+        .expect("grant harus membuat enrollment");
+
+    // Audit grant: aktor admin, target enrollment pada course, meta userId/courseId.
+    let grant = AuditLog::first_where(AuditLog::action.eq("enrollment.grant"))
+        .await?
+        .expect("audit grant harus tertulis");
+    assert_eq!(grant.actor_id, Some(admin.id));
+    assert_eq!(grant.actor_role, "admin");
+    assert_eq!(grant.target_type.as_deref(), Some("enrollment"));
+    assert_eq!(grant.target_id, Some(kursus.id.to_string()));
+    assert_eq!(grant.meta["userId"].as_u64(), Some(siswa.id));
+    assert_eq!(grant.meta["courseId"].as_u64(), Some(kursus.id));
+
+    // Event pendaftaran diaudit sekali dengan aktor peserta dan target enrollment.
+    let diikuti = AuditLog::first_where(AuditLog::action.eq("course.enrolled"))
+        .await?
+        .expect("event course.enrolled harus diaudit");
+    assert_eq!(diikuti.actor_id, Some(siswa.id));
+    assert_eq!(diikuti.actor_role, "student");
+    assert_eq!(diikuti.target_type.as_deref(), Some("enrollment"));
+    assert_eq!(diikuti.target_id, Some(enrollment.id.to_string()));
+    assert_eq!(diikuti.meta["courseId"].as_u64(), Some(kursus.id));
+
+    // Grant ulang pasangan yang sama mengembalikan enrollment lama: audit grant
+    // tetap dicatat (perilaku lama), event pendaftaran tidak diulang.
+    app.post("/api/admin/enrollments/grant")
+        .with_cookies_from(&login_admin)
+        .json(json!({ "user_id": siswa.id, "course_id": kursus.id }))
+        .await
+        .assert_ok();
+    let jumlah_diikuti = AuditLog::query()
+        .filter(AuditLog::action.eq("course.enrolled"))
+        .count()
+        .await?;
+    let jumlah_grant = AuditLog::query()
+        .filter(AuditLog::action.eq("enrollment.grant"))
+        .count()
+        .await?;
+    assert_eq!(jumlah_diikuti, 1);
+    assert_eq!(jumlah_grant, 2);
 
     Ok(())
 }

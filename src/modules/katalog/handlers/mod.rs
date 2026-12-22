@@ -10,7 +10,10 @@ pub mod lecture_quizzes;
 pub mod lectures;
 pub mod sections;
 
+use laravel::auth::Authorizable;
+
 use super::actions::Pelaku;
+use super::models::{Article, Coupon, Course};
 use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::models::{Role, User};
 
@@ -49,4 +52,53 @@ pub(crate) fn pelaku(user: &User) -> Pelaku {
 /// paksa-true. Rute admin dijaga guard peran `require_role` di routes.
 pub(crate) fn pelaku_admin(user: &User) -> Pelaku {
     pelaku(user)
+}
+
+/// Lapis kedua kepemilikan kursus lewat policy model katalog, di samping
+/// pemeriksaan yang tetap dilakukan `actions`. Admin dilewatkan: rute admin
+/// sudah dijaga guard peran dan actions memang mengizinkan admin, sedangkan
+/// `CoursePolicy` (tanpa `before`) hanya memeriksa pemilik. Baris yang tidak
+/// ada dibiarkan ke actions agar galat 404 tetap seragam.
+pub(crate) async fn pastikan_kepemilikan_kursus(
+    user: &User,
+    id: u64,
+    cek: fn(&User, &Course) -> bool,
+) -> laravel::Result<()> {
+    let Some(kursus) = Course::find(id).await? else {
+        return Ok(());
+    };
+    if user.can(cek, &kursus).await? || user.role == Role::Admin {
+        return Ok(());
+    }
+    user.authorize(cek, &kursus).await
+}
+
+/// Padanan `pastikan_kepemilikan_kursus` untuk policy kupon.
+pub(crate) async fn pastikan_kepemilikan_kupon(
+    user: &User,
+    id: u64,
+    cek: fn(&User, &Coupon) -> bool,
+) -> laravel::Result<()> {
+    let Some(kupon) = Coupon::find(id).await? else {
+        return Ok(());
+    };
+    if user.can(cek, &kupon).await? || user.role == Role::Admin {
+        return Ok(());
+    }
+    user.authorize(cek, &kupon).await
+}
+
+/// Padanan `pastikan_kepemilikan_kursus` untuk policy artikel.
+pub(crate) async fn pastikan_kepemilikan_artikel(
+    user: &User,
+    id: u64,
+    cek: fn(&User, &Article) -> bool,
+) -> laravel::Result<()> {
+    let Some(artikel) = Article::find(id).await? else {
+        return Ok(());
+    };
+    if user.can(cek, &artikel).await? || user.role == Role::Admin {
+        return Ok(());
+    }
+    user.authorize(cek, &artikel).await
 }

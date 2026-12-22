@@ -4,12 +4,29 @@
 //! Pola login memakai cookie sesi nyata seperti `tests/smoke_grup.rs`.
 
 use app::modules::identitas::models::{Role, User};
-use app::modules::katalog::models::Coupon;
+use app::modules::katalog::models::{Coupon, Course};
+use laravel::db::Json;
 use laravel::model::create;
 use laravel::testing::{TestResponse, prelude::*};
 
 async fn pengguna(role: Role) -> laravel::Result<User> {
     create!(User::factory() { password: "password", is_active: true, role }).await
+}
+
+async fn kursus_uji(mentor_id: u64, label: &str) -> laravel::Result<Course> {
+    create!(Course {
+        title: format!("Kursus Guard {label}"),
+        slug: format!("guard-{label}-{mentor_id}"),
+        summary: "Ringkasan kursus guard peran",
+        description: "Deskripsi kursus guard peran yang cukup panjang untuk uji.",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "draft",
+        mentor_id,
+        category_id: None,
+        ..
+    })
+    .await
 }
 
 async fn masuk_cookie(app: &Application, user: &User) -> TestResponse {
@@ -215,11 +232,13 @@ async fn pelaku_kupon_turun_dari_peran_asli_bukan_paksa(app: Application) -> lar
         .assert_ok();
 
     // Mentor lain: actions menolak kepemilikan (lapis kedua di bawah guard).
+    // Policy kupon handler menolak lebih dulu dengan pesan bawaannya.
     app.patch(format!("/api/mentor/coupons/{}", kupon.id))
         .with_cookies_from(&login_lain)
         .json(json!({ "discount_value": 30 }))
         .await
-        .assert_forbidden();
+        .assert_forbidden()
+        .assert_see("This action is unauthorized.");
 
     // Admin lewat rute mentor: pelaku.admin=true diturunkan dari peran asli
     // (sebelum perbaikan handler memaksa false di jalur mentor).
@@ -231,6 +250,69 @@ async fn pelaku_kupon_turun_dari_peran_asli_bukan_paksa(app: Application) -> lar
 
     app.assert_database_has("coupons", json!({ "code": "GUARD10", "discount_value": 40 }))
         .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn policy_kursus_menolak_mentor_lain_dan_mengizinkan_pemilik_dan_admin(app: Application) -> laravel::Result<()> {
+    let pemilik = pengguna(Role::Mentor).await?;
+    let lain = pengguna(Role::Mentor).await?;
+    let admin = pengguna(Role::Admin).await?;
+    let login_pemilik = masuk_cookie(&app, &pemilik).await;
+    let login_lain = masuk_cookie(&app, &lain).await;
+    let login_admin = masuk_cookie(&app, &admin).await;
+    let kursus = kursus_uji(pemilik.id, "policy").await?;
+    let url = format!("/api/mentor/courses/{}", kursus.id);
+
+    // Baca: policy CoursePolicy::view menolak mentor lain (pesan bawaan policy).
+    app.get(url.as_str())
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_forbidden()
+        .assert_see("This action is unauthorized.");
+    app.get(url.as_str())
+        .with_cookies_from(&login_pemilik)
+        .await
+        .assert_ok();
+    app.get(url.as_str()).with_cookies_from(&login_admin).await.assert_ok();
+
+    // Ubah: pemilik boleh, mentor lain ditolak, admin tetap boleh (lapis actions).
+    app.patch(url.as_str())
+        .with_cookies_from(&login_lain)
+        .json(json!({ "summary": "Ringkasan baru dari mentor lain" }))
+        .await
+        .assert_forbidden();
+    app.patch(url.as_str())
+        .with_cookies_from(&login_pemilik)
+        .json(json!({ "summary": "Ringkasan baru pemilik kursus" }))
+        .await
+        .assert_ok();
+    app.patch(url.as_str())
+        .with_cookies_from(&login_admin)
+        .json(json!({ "summary": "Ringkasan baru oleh admin" }))
+        .await
+        .assert_ok();
+
+    // Duplikasi: policy CoursePolicy::duplicate; admin juga boleh di actions.
+    app.post(format!("{url}/duplicate"))
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_forbidden();
+    app.post(format!("{url}/duplicate"))
+        .with_cookies_from(&login_admin)
+        .await
+        .assert_ok();
+
+    // Hapus: policy CoursePolicy::delete; actions memang hanya pemilik.
+    app.delete(url.as_str())
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_forbidden();
+    app.delete(url.as_str())
+        .with_cookies_from(&login_pemilik)
+        .await
+        .assert_ok();
 
     Ok(())
 }

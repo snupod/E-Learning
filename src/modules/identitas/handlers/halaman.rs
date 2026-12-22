@@ -20,6 +20,7 @@ use super::super::models::{Role, User};
 use super::autentikasi::{AturUlangSandi, GantiSandi, LupaSandi, Masuk};
 use super::pendaftaran::{Daftar, KirimUlang, VerifikasiEmail};
 use super::pengguna::{BuatPengguna, DaftarPenggunaQuery, UbahPengguna, UbahSaya};
+use crate::events::{AksiPenggunaAdmin, PenggunaDikelolaAdmin};
 use crate::http::middleware::{PeranMinimum, require_role};
 
 /// Kunci sesi intended framework (`laravel-rust-http` auth::INTENDED, 0.3.0).
@@ -372,7 +373,18 @@ pub async fn buat_pengguna_web(
     pastikan_admin(&user)?;
     let role = peran_dari(&form.role)?;
     match actions::buat_pengguna_admin(&form.name, &form.email, &form.password, role).await {
-        Ok(_) => Ok(Redirect::to("/admin/pengguna").with("success", "Pengguna berhasil dibuat.")),
+        Ok(hasil) => {
+            PenggunaDikelolaAdmin {
+                aktor_id: user.id,
+                aktor_peran: user.role.sebagai_str().to_owned(),
+                aksi: AksiPenggunaAdmin::Buat,
+                target_id: hasil.id,
+                meta: json!({ "role": hasil.role, "email": hasil.email }),
+            }
+            .dispatch()
+            .await?;
+            Ok(Redirect::to("/admin/pengguna").with("success", "Pengguna berhasil dibuat."))
+        }
         Err(e) => invalid!(email => e.to_string()),
     }
 }
@@ -386,8 +398,26 @@ pub async fn ubah_pengguna_web(
     pastikan_admin(&aktor)?;
     let target_id = u64::try_from(id).map_err(|_| laravel::abort_with(404, "User tidak ditemukan"))?;
     let role = form.role.present().map(String::as_str).map(peran_dari).transpose()?;
+    let mut meta = serde_json::Map::new();
+    if let Some(role) = form.role.present() {
+        meta.insert("role".to_owned(), json!(role));
+    }
+    if let Some(is_active) = form.is_active.present() {
+        meta.insert("isActive".to_owned(), json!(is_active));
+    }
     match actions::ubah_pengguna_admin(target_id, role, form.is_active.present().copied()).await {
-        Ok(_) => Ok(Redirect::back().with("success", "Pengguna berhasil diperbarui.")),
+        Ok(_) => {
+            PenggunaDikelolaAdmin {
+                aktor_id: aktor.id,
+                aktor_peran: aktor.role.sebagai_str().to_owned(),
+                aksi: AksiPenggunaAdmin::Ubah,
+                target_id,
+                meta: serde_json::Value::Object(meta),
+            }
+            .dispatch()
+            .await?;
+            Ok(Redirect::back().with("success", "Pengguna berhasil diperbarui."))
+        }
         Err(e) => Ok(Redirect::back().with("error", e.to_string())),
     }
 }

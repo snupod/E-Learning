@@ -263,6 +263,18 @@ async fn sukses_identitas_admin_buat_dan_ubah_user(app: Application) -> laravel:
     let target_id = buat.json()["id"].as_u64().expect("respons wajib membawa id pengguna");
     app.assert_database_has("users", json!({ "id": target_id, "role": "mentor" }))
         .await;
+    // Audit pembuatan akun (aktor admin, target pengguna baru).
+    app.assert_database_has(
+        "audit_logs",
+        json!({
+            "actor_id": admin.id,
+            "actor_role": "admin",
+            "action": "user.create",
+            "target_type": "user",
+            "target_id": target_id.to_string(),
+        }),
+    )
+    .await;
 
     // Admin mengubah peran + status.
     app.patch(format!("/users/{target_id}"))
@@ -276,6 +288,18 @@ async fn sukses_identitas_admin_buat_dan_ubah_user(app: Application) -> laravel:
     app.assert_database_has(
         "users",
         json!({ "id": target_id, "role": "student", "is_active": false }),
+    )
+    .await;
+    // Audit perubahan akun (aktor admin, target pengguna yang sama).
+    app.assert_database_has(
+        "audit_logs",
+        json!({
+            "actor_id": admin.id,
+            "actor_role": "admin",
+            "action": "user.update",
+            "target_type": "user",
+            "target_id": target_id.to_string(),
+        }),
     )
     .await;
 

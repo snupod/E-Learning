@@ -11,6 +11,8 @@ use super::super::models::Enrollment;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::modules::identitas::models::User;
 use crate::modules::katalog::models::{Course, Lecture};
+use crate::modules::pengaturan::actions as pengaturan_actions;
+use crate::modules::pengaturan::domain::audit::AuditMasuk;
 
 #[derive(Serialize)]
 pub struct EnrollmentDetailDto {
@@ -279,5 +281,19 @@ pub async fn grant(
     let created = actions::grant_manual(&pelaku_admin(&me), input.user_id, input.course_id)
         .await
         .map_err(ke_galat_framework)?;
+    // Audit lintas modul (aplikasi lama: actor admin, target enrollment pada
+    // course, meta userId/courseId). Fire-and-forget: kegagalan audit ditelan
+    // `catat_audit`, grant yang sudah tersimpan tidak ikut gagal.
+    pengaturan_actions::catat_audit(
+        AuditMasuk {
+            aktor_id: me.id.to_string(),
+            peran: me.role.sebagai_str().to_owned(),
+            aksi: "enrollment.grant".to_owned(),
+            tipe_target: "enrollment".to_owned(),
+            id_target: input.course_id.to_string(),
+        },
+        serde_json::json!({ "userId": input.user_id, "courseId": input.course_id }),
+    )
+    .await;
     Ok(Json(enrollment_detail(&created)))
 }

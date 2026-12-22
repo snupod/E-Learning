@@ -9,7 +9,8 @@ use serde::Serialize;
 use super::super::actions::{self, KurikulumKursus, SaringanKursusPublik};
 use super::super::domain::{BahasaKursus, TemplateSertifikat, TingkatKursus};
 use super::super::handlers::pelaku;
-use super::super::models::{Category, Course, Lecture, Section, SubSection};
+use super::super::models::{Category, Course, CoursePolicy, Lecture, Section, SubSection};
+use super::pastikan_kepemilikan_kursus;
 use super::tautan_media;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::kernel::galat::{Galat, JenisGalat};
@@ -664,6 +665,7 @@ pub async fn show_mentor(
     Params(id): Params<u64>,
 ) -> laravel::Result<Json<DetailMentor>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kursus(&me, id, CoursePolicy::view).await?;
     let pelaku = pelaku(&me);
     let course = actions::ambil_kursus_milik(id, &pelaku, pelaku.admin)
         .await
@@ -678,6 +680,7 @@ pub async fn update(
     Valid(input): Valid<UbahKursus>,
 ) -> laravel::Result<Json<DetailMentor>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kursus(&me, id, CoursePolicy::update).await?;
     let pelaku = pelaku(&me);
     let course = actions::ubah_kursus(
         &pelaku,
@@ -703,6 +706,7 @@ pub async fn update(
 
 pub async fn destroy(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<serde_json::Value>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kursus(&me, id, CoursePolicy::delete).await?;
     actions::hapus_kursus(&pelaku(&me), id)
         .await
         .map_err(ke_galat_framework)?;

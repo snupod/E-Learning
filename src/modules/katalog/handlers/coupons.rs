@@ -6,7 +6,8 @@ use serde::Serialize;
 use super::super::actions::{self, KuponDenganCakupan};
 use super::super::domain::JenisDiskon;
 use super::super::handlers::{pelaku, pelaku_admin};
-use super::super::models::Coupon;
+use super::super::models::{Coupon, CouponPolicy};
+use super::pastikan_kepemilikan_kupon;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::modules::identitas::models::User;
 
@@ -162,6 +163,7 @@ pub async fn mentor_update(
     Valid(input): Valid<UbahKupon>,
 ) -> laravel::Result<Json<KuponDto>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kupon(&me, id, CouponPolicy::update).await?;
     let kupon = actions::ubah_kupon(id, &pelaku(&me), kupon_tambal(&input))
         .await
         .map_err(ke_galat_framework)?;
@@ -185,6 +187,7 @@ pub async fn mentor_destroy(
     Params(id): Params<u64>,
 ) -> laravel::Result<Json<serde_json::Value>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kupon(&me, id, CouponPolicy::delete).await?;
     actions::hapus_kupon(id, &pelaku(&me))
         .await
         .map_err(ke_galat_framework)?;

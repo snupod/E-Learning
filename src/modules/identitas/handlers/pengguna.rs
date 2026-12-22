@@ -7,6 +7,7 @@ use laravel::validation::Sometimes;
 
 use super::super::actions::{self, UbahProfil};
 use super::super::models::{Role, User, UserPolicy};
+use crate::events::{AksiPenggunaAdmin, PenggunaDikelolaAdmin};
 
 fn pastikan_admin(user: &User) -> laravel::Result<()> {
     if user.role != Role::Admin {
@@ -107,6 +108,15 @@ pub async fn buat_pengguna(
     pastikan_admin(&user)?;
     let role = peran_dari(&form.role)?;
     let hasil = actions::buat_pengguna_admin(&form.name, &form.email, &form.password, role).await?;
+    PenggunaDikelolaAdmin {
+        aktor_id: user.id,
+        aktor_peran: user.role.sebagai_str().to_owned(),
+        aksi: AksiPenggunaAdmin::Buat,
+        target_id: hasil.id,
+        meta: serde_json::json!({ "role": hasil.role, "email": hasil.email }),
+    }
+    .dispatch()
+    .await?;
     Ok(Json(hasil))
 }
 
@@ -136,6 +146,22 @@ pub async fn ubah_pengguna(
 
     let peran_kata: Option<&str> = form.role.present().map(String::as_str);
     let role = peran_kata.map(peran_dari).transpose()?;
+    let mut meta = serde_json::Map::new();
+    if let Some(role) = form.role.present() {
+        meta.insert("role".to_owned(), serde_json::json!(role));
+    }
+    if let Some(is_active) = form.is_active.present() {
+        meta.insert("isActive".to_owned(), serde_json::json!(is_active));
+    }
     let hasil = actions::ubah_pengguna_admin(target_id, role, form.is_active.present().copied()).await?;
+    PenggunaDikelolaAdmin {
+        aktor_id: aktor.id,
+        aktor_peran: aktor.role.sebagai_str().to_owned(),
+        aksi: AksiPenggunaAdmin::Ubah,
+        target_id,
+        meta: serde_json::Value::Object(meta),
+    }
+    .dispatch()
+    .await?;
     Ok(Json(hasil))
 }

@@ -2,7 +2,8 @@ use laravel::prelude::*;
 
 use super::super::actions;
 use super::super::handlers::pelaku;
-use super::super::models::Course;
+use super::super::models::{Course, CoursePolicy};
+use super::pastikan_kepemilikan_kursus;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::modules::identitas::models::User;
 
@@ -42,6 +43,7 @@ pub async fn unarchive(user: Authenticated<User>, Params(id): Params<u64>) -> la
 
 pub async fn duplicate(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<serde_json::Value>> {
     let Authenticated(me) = user;
+    pastikan_kepemilikan_kursus(&me, id, CoursePolicy::duplicate).await?;
     let course = actions::duplikat_kursus(&pelaku(&me), id)
         .await
         .map_err(ke_galat_framework)?;

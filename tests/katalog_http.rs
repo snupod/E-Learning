@@ -400,6 +400,42 @@ async fn sukses_katalog_artikel_draft_tak_tampil_lalu_publish_tampil(app: Applic
 }
 
 #[laravel::test]
+async fn sukses_katalog_artikel_admin_bukan_penulis_tetap_boleh_ubah_hapus(app: Application) -> laravel::Result<()> {
+    let penulis = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let admin_lain = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+    let login_penulis = masuk(&app, &penulis).await;
+    let login_lain = masuk(&app, &admin_lain).await;
+
+    let buat = app
+        .post("/api/admin/articles")
+        .with_cookies_from(&login_penulis)
+        .json(json!({
+            "title": "Artikel Milik Admin Lain",
+            "content": "Isi artikel milik admin lain yang lengkap.",
+        }))
+        .await;
+    buat.assert_ok();
+    let article_id = buat.json()["id"].as_u64().expect("article.id wajib ada");
+
+    // ArticlePolicy hanya mengizinkan penulis, tetapi rute admin dijaga peran
+    // dan admin tetap dilewatkan policy (paritas hak admin lama).
+    app.patch(format!("/api/admin/articles/{article_id}"))
+        .with_cookies_from(&login_lain)
+        .json(json!({ "status": "published" }))
+        .await
+        .assert_ok()
+        .assert_json_path("status", "published");
+    app.delete(format!("/api/admin/articles/{article_id}"))
+        .with_cookies_from(&login_lain)
+        .await
+        .assert_ok();
+    app.assert_database_missing("articles", json!({ "id": article_id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn gagal_katalog_tanpa_sesi_validasi_dan_slug_404(app: Application) -> laravel::Result<()> {
     // Rute mentor/admin grup api tanpa sesi: 401.
     app.get("/api/mentor/courses").await.assert_unauthorized();

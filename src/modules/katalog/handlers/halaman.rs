@@ -18,7 +18,7 @@ use serde_json::json;
 
 use super::super::actions::{self, Pelaku};
 use super::super::domain::{BahasaKursus, JenisLecture, JenisSoal, StatusArtikel, StatusKursus, TingkatKursus};
-use super::super::models::{Course, Lecture, Section, SubSection};
+use super::super::models::{ArticlePolicy, CouponPolicy, Course, CoursePolicy, Lecture, Section, SubSection};
 use super::articles::{LimitQuery, SimpanArtikel, UbahArtikel};
 use super::categories::{SimpanKategori, UbahKategori};
 use super::coupons::{SimpanKupon, UbahKupon};
@@ -28,6 +28,7 @@ use super::lecture_quizzes::SimpanKuis;
 use super::lectures::{SimpanLecture, UbahLecture};
 use super::sections::{SimpanBab, UbahBab};
 use super::tautan_media;
+use super::{pastikan_kepemilikan_artikel, pastikan_kepemilikan_kupon, pastikan_kepemilikan_kursus};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::kernel::galat::{Galat, JenisGalat};
@@ -688,6 +689,7 @@ pub async fn mentor_builder(
 ) -> laravel::Result<Page> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kursus(&me, course_id, CoursePolicy::view).await?;
     let pelaku = pelaku_peran(&me);
     let course = actions::ambil_kursus_milik(course_id, &pelaku, pelaku.admin)
         .await
@@ -1040,6 +1042,7 @@ pub async fn kursus_update(
 ) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kursus(&me, course_id, CoursePolicy::update).await?;
     match actions::ubah_kursus(
         &pelaku_peran(&me),
         course_id,
@@ -1067,6 +1070,7 @@ pub async fn kursus_update(
 pub async fn kursus_destroy(user: Authenticated<User>, Params(course_id): Params<u64>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kursus(&me, course_id, CoursePolicy::delete).await?;
     match actions::hapus_kursus(&pelaku_peran(&me), course_id).await {
         Ok(()) => Ok(Redirect::to("/mentor/kursus").with("success", "Kursus dihapus.")),
         Err(galat) => Ok(kembali_gagal(galat)),
@@ -1112,6 +1116,7 @@ pub async fn kursus_unarchive(user: Authenticated<User>, Params(course_id): Para
 pub async fn kursus_duplicate(user: Authenticated<User>, Params(course_id): Params<u64>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kursus(&me, course_id, CoursePolicy::duplicate).await?;
     match actions::duplikat_kursus(&pelaku_peran(&me), course_id).await {
         Ok(course) => Ok(Redirect::to(builder_url(course.id)).with("success", "Kursus diduplikasi.")),
         Err(galat) => Ok(kembali_gagal(galat)),
@@ -1425,6 +1430,7 @@ pub async fn kupon_update(
 ) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kupon(&me, coupon_id, CouponPolicy::update).await?;
     match actions::ubah_kupon(
         coupon_id,
         &pelaku_peran(&me),
@@ -1450,6 +1456,7 @@ pub async fn kupon_update(
 pub async fn kupon_destroy(user: Authenticated<User>, Params(coupon_id): Params<u64>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     mentor_saja(&me)?;
+    pastikan_kepemilikan_kupon(&me, coupon_id, CouponPolicy::delete).await?;
     match actions::hapus_kupon(coupon_id, &pelaku_peran(&me)).await {
         Ok(()) => Ok(Redirect::to("/mentor/kupon").with("success", "Kupon dihapus.")),
         Err(galat) => Ok(kembali_gagal(galat)),
@@ -1648,6 +1655,7 @@ pub async fn artikel_update(
 ) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     admin_saja(&me)?;
+    pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::update).await?;
     match actions::ubah_artikel(
         id,
         actions::ArtikelTambal {
@@ -1668,6 +1676,7 @@ pub async fn artikel_update(
 pub async fn artikel_destroy(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
     admin_saja(&me)?;
+    pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::delete).await?;
     match actions::hapus_artikel(id).await {
         Ok(()) => Ok(Redirect::to("/admin/artikel").with("success", "Artikel dihapus.")),
         Err(galat) => Ok(kembali_gagal(galat)),
