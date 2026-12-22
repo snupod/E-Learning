@@ -39,6 +39,15 @@ interface Props {
 }
 
 const STATUS_OPTIONS = ['', 'pending', 'settlement', 'capture', 'deny', 'cancel', 'expire', 'refund'];
+const STATUS_LABEL: Record<string, string> = {
+    pending: 'Menunggu',
+    settlement: 'Lunas',
+    capture: 'Ditangkap',
+    deny: 'Ditolak',
+    cancel: 'Dibatalkan',
+    expire: 'Kedaluwarsa',
+    refund: 'Dikembalikan',
+};
 
 export default function Pembayaran({ payments, total, status, q, page, limit }: Props) {
     const filter = useForm({ status: status ?? '', q: q ?? '' });
@@ -127,6 +136,7 @@ export default function Pembayaran({ payments, total, status, q, page, limit }: 
                                     <th className="px-5 py-3 font-bold">Pembeli</th>
                                     <th className="px-5 py-3 font-bold">Jumlah</th>
                                     <th className="px-5 py-3 font-bold">Status</th>
+                                    <th className="px-5 py-3 font-bold">Tanggal</th>
                                     <th className="px-5 py-3 font-bold">Invoice</th>
                                 </tr>
                             </thead>
@@ -165,7 +175,19 @@ export default function Pembayaran({ payments, total, status, q, page, limit }: 
                                                 )}
                                             </td>
                                             <td className="px-5 py-3">
-                                                <Stamp tone={statusTone(p.status)}>{p.status}</Stamp>
+                                                <Stamp tone={statusTone(p.status)}>
+                                                    {STATUS_LABEL[p.status] ?? p.status}
+                                                </Stamp>
+                                            </td>
+                                            <td className="px-5 py-3">
+                                                <span className="font-mono text-xs whitespace-nowrap">
+                                                    {p.settled_at || p.created_at
+                                                        ? new Date(p.settled_at ?? p.created_at).toLocaleString(
+                                                              'id-ID',
+                                                              { dateStyle: 'medium', timeStyle: 'short' },
+                                                          )
+                                                        : '—'}
+                                                </span>
                                             </td>
                                             <td className="px-5 py-3">
                                                 {p.invoice_number ? (

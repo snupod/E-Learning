@@ -7,6 +7,8 @@ import { CurrencyInput } from '../../components/ui/currency-input';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Textarea } from '../../components/ui/textarea';
+import { UnggahMedia } from '../../components/ui/unggah-media';
+import { selesaikanThumbnail, unggahBerkas } from '../../lib/unggah';
 import { cn } from '../../lib/utils';
 import type { KategoriOpsi } from './Kursus';
 
@@ -369,16 +371,25 @@ export default function KursusBuilder({
                     <Field label="Prasyarat (1 poin per baris)">
                         <Textarea rows={4} value={reqsText} onChange={(e) => setReqsText(e.target.value)} />
                     </Field>
-                    <Field label="Kunci thumbnail">
-                        <Input
+                    <Field label="Thumbnail">
+                        <UnggahMedia
+                            label="Unggah thumbnail"
+                            accept="image/jpeg,image/png,image/webp"
                             value={detailForm.data.thumbnail_key}
-                            onChange={(e) => detailForm.setData('thumbnail_key', e.target.value)}
+                            onChange={(value) => detailForm.setData('thumbnail_key', value)}
+                            unggah={async (file) => selesaikanThumbnail(await unggahBerkas('thumbnail', file))}
+                            hint="JPG/PNG/WEBP · maks 5 MB"
                         />
                     </Field>
-                    <Field label="Kunci video promo">
-                        <Input
+                    <Field label="Video promo">
+                        <UnggahMedia
+                            label="Unggah video promo"
+                            accept="video/mp4,video/webm,video/quicktime"
                             value={detailForm.data.promo_video_key}
-                            onChange={(e) => detailForm.setData('promo_video_key', e.target.value)}
+                            onChange={(value) => detailForm.setData('promo_video_key', value)}
+                            unggah={(file) => unggahBerkas('video', file)}
+                            hint="MP4/WEBM/MOV · maks 600 MB"
+                            pratinjau={false}
                         />
                     </Field>
                 </div>
@@ -426,10 +437,14 @@ export default function KursusBuilder({
                 >
                     <h2 className="mb-4 text-lg font-extrabold">Template Sertifikat</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Kunci gambar sertifikat" error={certForm.errors.image_key} full>
-                            <Input
+                        <Field label="Gambar sertifikat" error={certForm.errors.image_key} full>
+                            <UnggahMedia
+                                label="Unggah desain sertifikat"
+                                accept="image/jpeg,image/png,image/webp"
                                 value={certForm.data.image_key}
-                                onChange={(e) => certForm.setData('image_key', e.target.value)}
+                                onChange={(value) => certForm.setData('image_key', value)}
+                                unggah={(file) => unggahBerkas('thumbnail', file)}
+                                hint="JPG/PNG/WEBP · maks 5 MB"
                             />
                         </Field>
                         <Field label="Posisi nama X (%)">
@@ -688,10 +703,15 @@ function SectionEditor({ index, section, quizzes }: { index: number; section: Ba
                                 ))}
                             </Select>
                         </Field>
-                        <Field label="Kunci video (tipe video)">
-                            <Input
+                        <Field label="Video materi (tipe video)">
+                            <UnggahMedia
+                                label="Unggah video"
+                                accept="video/mp4,video/webm,video/quicktime"
                                 value={lectureForm.data.video_key}
-                                onChange={(e) => lectureForm.setData('video_key', e.target.value)}
+                                onChange={(value) => lectureForm.setData('video_key', value)}
+                                unggah={(file) => unggahBerkas('video', file)}
+                                hint="MP4/WEBM/MOV · maks 600 MB"
+                                pratinjau={false}
                             />
                         </Field>
                         <Field label="Isi artikel (tipe artikel)" full>
@@ -701,10 +721,16 @@ function SectionEditor({ index, section, quizzes }: { index: number; section: Ba
                                 onChange={(e) => lectureForm.setData('content_body', e.target.value)}
                             />
                         </Field>
-                        <Field label="Kunci file (tipe file)">
-                            <Input
+                        <Field label="Berkas materi (tipe file)">
+                            <UnggahMedia
+                                label="Unggah berkas"
+                                accept="application/pdf,application/zip"
                                 value={lectureForm.data.material_key}
-                                onChange={(e) => lectureForm.setData('material_key', e.target.value)}
+                                onChange={(value) => lectureForm.setData('material_key', value)}
+                                unggah={(file) => unggahBerkas('material', file)}
+                                onBerkas={(file) => lectureForm.setData('material_name', file.name)}
+                                hint="PDF/ZIP · maks 30 MB"
+                                pratinjau={false}
                             />
                         </Field>
                         <Field label="Nama file">
@@ -936,10 +962,15 @@ function LectureEditor({
                             </Select>
                         </Field>
                     )}
-                    <Field label="Kunci video">
-                        <Input
+                    <Field label="Video materi">
+                        <UnggahMedia
+                            label="Unggah video"
+                            accept="video/mp4,video/webm,video/quicktime"
                             value={form.data.video_key}
-                            onChange={(e) => form.setData('video_key', e.target.value)}
+                            onChange={(value) => form.setData('video_key', value)}
+                            unggah={(file) => unggahBerkas('video', file)}
+                            hint="MP4/WEBM/MOV · maks 600 MB"
+                            pratinjau={false}
                         />
                     </Field>
                     <Field label="Isi artikel" full>
@@ -949,10 +980,16 @@ function LectureEditor({
                             onChange={(e) => form.setData('content_body', e.target.value)}
                         />
                     </Field>
-                    <Field label="Kunci file">
-                        <Input
+                    <Field label="Berkas materi">
+                        <UnggahMedia
+                            label="Unggah berkas"
+                            accept="application/pdf,application/zip"
                             value={form.data.material_key}
-                            onChange={(e) => form.setData('material_key', e.target.value)}
+                            onChange={(value) => form.setData('material_key', value)}
+                            unggah={(file) => unggahBerkas('material', file)}
+                            onBerkas={(file) => form.setData('material_name', file.name)}
+                            hint="PDF/ZIP · maks 30 MB"
+                            pratinjau={false}
                         />
                     </Field>
                     <Field label="Nama file">

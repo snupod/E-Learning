@@ -1,6 +1,6 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { BookOpen, Download, GraduationCap } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { formatTanggal } from '../../lib/utils';
@@ -149,6 +149,15 @@ export default function BelajarSaya({
     sertifikat: SertifikatRingkas[];
 }) {
     const [tab, setTab] = useState<Tab>('kursus');
+
+    // PDF dirender via antrean — cek ulang selama masih ada sertifikat 'processing'.
+    useEffect(() => {
+        if (!sertifikat.some((c) => c.status === 'processing')) return;
+        const timer = window.setInterval(() => {
+            router.reload({ only: ['sertifikat'] });
+        }, 2_000);
+        return () => window.clearInterval(timer);
+    }, [sertifikat]);
 
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">

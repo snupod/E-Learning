@@ -7,6 +7,7 @@ import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
+import { toast } from '../../lib/toast';
 import { cn, formatRupiah } from '../../lib/utils';
 import type { PageProps } from '../../types';
 import type { KartuKursus } from '../Mentor/Kursus';
@@ -210,7 +211,15 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
                                                         router.post(
                                                             `/admin/kursus/${c.id}/featured`,
                                                             { featured: !c.featured },
-                                                            { preserveScroll: true },
+                                                            {
+                                                                preserveScroll: true,
+                                                                onSuccess: () =>
+                                                                    toast.success(
+                                                                        c.featured
+                                                                            ? 'Tanda Program Unggulan dilepas.'
+                                                                            : 'Kursus ditandai sebagai Program Unggulan.',
+                                                                    ),
+                                                            },
                                                         )
                                                     }
                                                 >
@@ -233,7 +242,13 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
                                                                     router.post(
                                                                         `/admin/kursus/${c.id}/approve`,
                                                                         {},
-                                                                        { preserveScroll: true },
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                            onSuccess: () =>
+                                                                                toast.success(
+                                                                                    'Kursus disetujui dan langsung terbit.',
+                                                                                ),
+                                                                        },
                                                                     );
                                                             });
                                                         }}

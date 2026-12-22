@@ -1,3 +1,4 @@
+import { Ban, Trash2, UserRoundCheck } from 'lucide-react';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -93,10 +94,18 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                                     </td>
                                     <td className="px-4 py-3">
                                         {c.courseTitles.length > 0 ? (
-                                            <span className="block text-xs">{c.courseTitles.join(', ')}</span>
+                                            <span className="block text-xs">
+                                                {c.courseTitles.length === 1
+                                                    ? c.courseTitles[0]
+                                                    : `${c.courseTitles.length} kursus: ${c.courseTitles.join(', ')}`}
+                                            </span>
+                                        ) : c.mentorName ? (
+                                            <span className="text-xs font-semibold text-[#2f57ef]">
+                                                Semua kursus {c.mentorName}
+                                            </span>
                                         ) : (
                                             <span className="font-mono text-[10px] text-[#556475]">
-                                                semua kursus pemilik
+                                                tidak berlaku (tanpa pemilik)
                                             </span>
                                         )}
                                     </td>
@@ -106,11 +115,32 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                                             : formatRupiah(c.discountValue)}
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs">
-                                        {c.usedCount}
-                                        {c.maxUses > 0 ? ` / ${c.maxUses}` : ' / ∞'}
+                                        <span className="inline-flex flex-col items-end gap-1 whitespace-nowrap">
+                                            <span>
+                                                {c.usedCount}
+                                                {c.maxUses > 0 ? ` / ${c.maxUses}` : ' / ∞'}
+                                            </span>
+                                            {c.maxUses > 0 && (
+                                                <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#d4dced]">
+                                                    <span
+                                                        className="block h-full rounded-full bg-[#2f57ef]"
+                                                        style={{
+                                                            width: `${Math.min(100, Math.round((c.usedCount / c.maxUses) * 100))}%`,
+                                                        }}
+                                                    />
+                                                </span>
+                                            )}
+                                        </span>
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs">
-                                        {c.validUntil ? formatTanggal(c.validUntil) : 'Tanpa batas'}
+                                        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                                            {c.validUntil ? formatTanggal(c.validUntil) : 'Tanpa batas'}
+                                            {c.validUntil && new Date(c.validUntil).getTime() < Date.now() && (
+                                                <span className="rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[9px] font-bold tracking-widest text-rose-600 uppercase">
+                                                    kadaluarsa
+                                                </span>
+                                            )}
+                                        </span>
                                     </td>
                                     <td className="px-4 py-3">
                                         <span
@@ -128,13 +158,24 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                                         <span className="inline-flex items-center justify-center gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    router.patch(
-                                                        `/admin/kupon/${c.id}`,
-                                                        { is_active: !c.isActive },
-                                                        { preserveScroll: true },
-                                                    )
-                                                }
+                                                onClick={() => {
+                                                    const aksi = c.isActive ? 'Nonaktifkan' : 'Aktifkan';
+                                                    void confirmDialog({
+                                                        title: `${aksi} kupon "${c.code}"?`,
+                                                        message: c.isActive
+                                                            ? 'Kupon ini tidak dapat digunakan untuk transaksi baru setelah dinonaktifkan.'
+                                                            : 'Kupon ini dapat digunakan kembali sesuai syarat dan masa berlakunya.',
+                                                        confirmText: aksi,
+                                                        danger: c.isActive,
+                                                    }).then((ok) => {
+                                                        if (ok)
+                                                            router.patch(
+                                                                `/admin/kupon/${c.id}`,
+                                                                { is_active: !c.isActive },
+                                                                { preserveScroll: true },
+                                                            );
+                                                    });
+                                                }}
                                                 className={cn(
                                                     'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] uppercase transition',
                                                     c.isActive
@@ -142,24 +183,37 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                                                         : 'border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10',
                                                 )}
                                             >
-                                                {c.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                                                {c.isActive ? (
+                                                    <>
+                                                        <Ban aria-hidden className="size-3.5" />
+                                                        Nonaktifkan
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <UserRoundCheck aria-hidden className="size-3.5" />
+                                                        Aktifkan
+                                                    </>
+                                                )}
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    void confirmDialog({
-                                                        title: 'Hapus kupon?',
-                                                        message: `Hapus kupon "${c.code}"? Kupon yang dihapus tidak dapat dikembalikan.`,
-                                                        confirmText: 'Hapus',
-                                                        danger: true,
-                                                    }).then((ok) => {
-                                                        if (ok) router.delete(`/admin/kupon/${c.id}`);
-                                                    });
-                                                }}
-                                                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-rose-500 uppercase transition hover:bg-rose-500/10"
-                                            >
-                                                Hapus
-                                            </button>
+                                            {!c.isActive && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        void confirmDialog({
+                                                            title: `Hapus kupon "${c.code}"?`,
+                                                            message: 'Kupon yang dihapus tidak dapat dikembalikan.',
+                                                            confirmText: 'Hapus',
+                                                            danger: true,
+                                                        }).then((ok) => {
+                                                            if (ok) router.delete(`/admin/kupon/${c.id}`);
+                                                        });
+                                                    }}
+                                                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-rose-500 uppercase transition hover:bg-rose-500/10"
+                                                >
+                                                    <Trash2 aria-hidden className="size-3.5" />
+                                                    Hapus
+                                                </button>
+                                            )}
                                         </span>
                                     </td>
                                 </tr>

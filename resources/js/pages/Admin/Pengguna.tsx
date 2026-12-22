@@ -1,8 +1,11 @@
+import { Ban, UserRoundCheck } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
+import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
 
 type Role = 'student' | 'mentor' | 'admin';
@@ -69,8 +72,43 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
         buat.post('/admin/pengguna', { preserveScroll: true, onSuccess: () => buat.reset() });
     };
 
-    const patchUser = (id: number, body: { role?: Role; is_active?: boolean }) => {
-        router.patch(`/admin/pengguna/${id}`, body, { preserveScroll: true });
+    const patchUser = (id: number, body: { role?: Role; is_active?: boolean }, nama: string) => {
+        router.patch(`/admin/pengguna/${id}`, body, {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (body.role) toast.success(`Peran ${nama} diubah menjadi ${ROLE_LABEL[body.role]}.`);
+            },
+        });
+    };
+
+    const ubahPeran = (u: PenggunaAman, next: Role) => {
+        if (next === u.role) return;
+        void confirmDialog({
+            title: `Ubah peran "${u.name}"?`,
+            message: `Peran akan diubah dari ${ROLE_LABEL[u.role]} menjadi ${ROLE_LABEL[next]}. Hak akses menyesuaikan peran baru.`,
+            confirmText: 'Ubah Peran',
+        }).then((ok) => {
+            if (ok) patchUser(u.id, { role: next }, u.name);
+        });
+    };
+
+    const ubahStatus = (u: PenggunaAman) => {
+        void confirmDialog(
+            u.isActive
+                ? {
+                      title: `Nonaktifkan akun "${u.name}"?`,
+                      message: 'Pengguna tidak akan bisa masuk sampai akunnya diaktifkan kembali.',
+                      confirmText: 'Nonaktifkan',
+                      danger: true,
+                  }
+                : {
+                      title: `Aktifkan akun "${u.name}"?`,
+                      message: 'Pengguna akan bisa masuk dan mengakses kursus kembali.',
+                      confirmText: 'Aktifkan',
+                  },
+        ).then((ok) => {
+            if (ok) patchUser(u.id, { is_active: !u.isActive }, u.name);
+        });
     };
 
     const { items, total, page, limit } = pengguna;
@@ -236,14 +274,10 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                                 </td>
                                 <td className="px-6 py-3 text-center">
                                     <select
-                                        key={`${u.id}-${u.role}`}
                                         aria-label={`Ubah peran ${u.name}`}
                                         className={`${selectClass} h-9 w-32 text-[13px]`}
-                                        defaultValue={u.role}
-                                        onChange={(event) => {
-                                            const next = event.target.value as Role;
-                                            if (next !== u.role) patchUser(u.id, { role: next });
-                                        }}
+                                        value={u.role}
+                                        onChange={(event) => ubahPeran(u, event.target.value as Role)}
                                     >
                                         <option value="student">{ROLE_LABEL.student}</option>
                                         <option value="mentor">{ROLE_LABEL.mentor}</option>
@@ -267,14 +301,24 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                                 <td className="px-6 py-3 text-center">
                                     <button
                                         type="button"
-                                        onClick={() => patchUser(u.id, { is_active: !u.isActive })}
+                                        onClick={() => ubahStatus(u)}
                                         className={
                                             u.isActive
-                                                ? 'inline-flex items-center justify-center rounded-lg border border-rose-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-rose-500 uppercase transition hover:bg-rose-500/10'
-                                                : 'inline-flex items-center justify-center rounded-lg border border-emerald-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-emerald-600 uppercase transition hover:bg-emerald-500/10'
+                                                ? 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-rose-500 uppercase transition hover:bg-rose-500/10'
+                                                : 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.08em] text-emerald-600 uppercase transition hover:bg-emerald-500/10'
                                         }
                                     >
-                                        {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                                        {u.isActive ? (
+                                            <>
+                                                <Ban aria-hidden className="size-3.5" />
+                                                Nonaktifkan
+                                            </>
+                                        ) : (
+                                            <>
+                                                <UserRoundCheck aria-hidden className="size-3.5" />
+                                                Aktifkan
+                                            </>
+                                        )}
                                     </button>
                                 </td>
                             </tr>

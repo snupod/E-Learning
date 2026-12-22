@@ -31,7 +31,9 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
                 <span className="font-bold text-[#192335]">{halaman.title}</span>
                 <span className="font-mono text-xs text-[#556475]">/{halaman.slug}</span>
                 {halaman.updated_at && (
-                    <span className="ml-auto text-xs text-[#556475]">Diubah {halaman.updated_at}</span>
+                    <span className="ml-auto font-mono text-[10px] tracking-widest text-[#556475] uppercase">
+                        Diperbarui: {new Date(halaman.updated_at).toLocaleString('id-ID')}
+                    </span>
                 )}
             </summary>
             <form
@@ -56,12 +58,20 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
                     )}
                 </div>
                 <div>
-                    <Label htmlFor={`isi-${halaman.slug}`}>Isi</Label>
+                    <Label htmlFor={`isi-${halaman.slug}`}>Isi (HTML)</Label>
+                    <p className="mt-1 mb-2 text-xs text-[#556475]">
+                        Kolom ini berisi HTML mentah, bukan teks biasa — mis.{' '}
+                        <code className="font-mono">{'<h2>Judul Bagian</h2>'}</code>,{' '}
+                        <code className="font-mono">{'<p>Paragraf teks.</p>'}</code>,{' '}
+                        <code className="font-mono">{'<ul><li>Daftar</li></ul>'}</code>. Saat ditampilkan, HTML otomatis
+                        dibersihkan.
+                    </p>
                     <Textarea
                         id={`isi-${halaman.slug}`}
                         value={form.data.content}
                         rows={10}
                         onChange={(event) => form.setData('content', event.target.value)}
+                        className="font-mono text-sm leading-relaxed"
                     />
                     {form.errors.content && (
                         <p role="alert" className="mt-1 text-sm text-red-600">
@@ -71,8 +81,16 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
                 </div>
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>
-                        Simpan
+                        Simpan Halaman
                     </Button>
+                    <a
+                        href={`/${halaman.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-xs font-semibold text-[#2f57ef] underline"
+                    >
+                        Lihat halaman publik
+                    </a>
                     {form.recentlySuccessful && <span className="text-sm text-green-700">Tersimpan.</span>}
                 </div>
             </form>
