@@ -3,18 +3,15 @@ import { MessageCircleQuestion } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { DataTable } from '../../components/ui/data-table';
 import { formatTanggal } from '../../lib/utils';
 
-interface Belum {
+interface Kursus {
     id: number;
-    course_id: number;
-    course_title: string;
-    lecture_id: number | null;
-    lecture_title: string | null;
-    body: string;
-    created_at: string;
-    author_name: string;
-    author_role: string;
+    title: string;
+    slug: string;
+    jumlah_thread: number;
+    belum_dijawab: number;
 }
 
 interface Balasan {
@@ -62,80 +59,103 @@ function FormulirBalasan({ threadId }: { threadId: number }) {
 }
 
 export default function TanyaJawab({
-    belum,
-    total_belum,
+    kursus,
     threads,
     course_id,
     course_title,
 }: {
-    belum: Belum[];
-    total_belum: number;
+    kursus: Kursus[];
     threads: Thread[];
     course_id: number | null;
     course_title: string | null;
 }) {
     const [membalasId, setMembalasId] = useState<number | null>(null);
-
-    const perKursus = new Map<number, { title: string; jumlah: number }>();
-    for (const b of belum) {
-        const kini = perKursus.get(b.course_id) ?? { title: b.course_title, jumlah: 0 };
-        kini.jumlah += 1;
-        perKursus.set(b.course_id, kini);
-    }
+    const totalBelum = kursus.reduce((jumlah, k) => jumlah + k.belum_dijawab, 0);
+    const kursusTerpilih = course_id == null ? null : (kursus.find((k) => k.id === course_id) ?? null);
 
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">
             <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-3xl font-extrabold tracking-tight">Tanya Jawab</h1>
-                {total_belum > 0 && (
+                {totalBelum > 0 && (
                     <span className="rounded-full bg-[#2f57ef] px-3 py-1 font-mono text-[11px] font-bold text-white">
-                        {total_belum} belum dijawab
+                        {totalBelum} belum dijawab
                     </span>
                 )}
             </div>
 
             {course_id == null ? (
-                <div className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
-                    <div className="border-b border-[#e6e3f1] px-6 py-4">
-                        <h2 className="font-extrabold">Daftar Kursus</h2>
-                        <p className="font-mono text-[11px] text-[#556475]">
-                            {perKursus.size} kursus dengan pertanyaan belum dijawab
-                        </p>
+                kursus.length === 0 ? (
+                    <p className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-10 text-center font-mono text-xs text-[#556475]">
+                        <MessageCircleQuestion className="mx-auto mb-3 h-8 w-8 text-[#2f57ef]" />
+                        Anda belum punya kursus terbit. Buat kursus dahulu di tab Kursus Dikelola.
+                    </p>
+                ) : (
+                    <div className="mt-8">
+                        <DataTable
+                            title="Daftar Kursus"
+                            headerExtra={`${kursus.length} kursus`}
+                            searchable
+                            paginated
+                            minW="min-w-[640px]"
+                            rows={kursus}
+                            rowKey={(k) => String(k.id)}
+                            emptyMessage="Belum ada kursus."
+                            columns={[
+                                {
+                                    key: 'judul',
+                                    header: 'Judul Kursus',
+                                    searchValue: (k) => `${k.title} ${k.slug}`,
+                                    render: (k) => (
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold">{k.title}</p>
+                                            <p className="font-mono text-[10px] text-[#556475]">/{k.slug}</p>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'belum',
+                                    header: 'Pertanyaan Belum Dijawab',
+                                    render: (k) => <span className="font-mono font-bold">{k.belum_dijawab}</span>,
+                                },
+                                {
+                                    key: 'thread',
+                                    header: 'Thread Diskusi',
+                                    render: (k) => (
+                                        <span className="font-mono text-xs text-[#556475]">{k.jumlah_thread}</span>
+                                    ),
+                                },
+                                {
+                                    key: 'aksi',
+                                    header: 'Aksi',
+                                    headerClassName: 'text-center',
+                                    cellClassName: 'text-center',
+                                    render: (k) => (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="text-xs"
+                                            onClick={() => router.get('/mentor/tanya-jawab', { course: k.id })}
+                                        >
+                                            Detail
+                                        </Button>
+                                    ),
+                                },
+                            ]}
+                        />
                     </div>
-                    {perKursus.size === 0 ? (
-                        <p className="px-6 py-10 text-center font-mono text-xs text-[#556475]">
-                            <MessageCircleQuestion className="mx-auto mb-3 h-8 w-8 text-[#2f57ef]" />
-                            Tidak ada pertanyaan yang belum dijawab. Kerja bagus!
-                        </p>
-                    ) : (
-                        <ul className="divide-y divide-[#e6e3f1]">
-                            {[...perKursus.entries()].map(([id, info]) => (
-                                <li key={id} className="flex items-center justify-between gap-3 px-6 py-4">
-                                    <span className="min-w-0">
-                                        <span className="block truncate font-semibold">{info.title}</span>
-                                        <span className="font-mono text-[11px] text-[#556475]">
-                                            {info.jumlah} pertanyaan belum dijawab
-                                        </span>
-                                    </span>
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="text-xs"
-                                        onClick={() => router.get('/mentor/tanya-jawab', { course: id })}
-                                    >
-                                        Detail
-                                    </Button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
+                )
             ) : (
                 <>
-                    <div className="mt-6 flex items-center justify-between gap-3">
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0">
                             <h2 className="truncate text-lg font-extrabold">{course_title ?? `Kursus ${course_id}`}</h2>
-                            <p className="font-mono text-[11px] text-[#556475]">{threads.length} thread diskusi</p>
+                            <p className="font-mono text-[11px] text-[#556475]">
+                                {threads.length} thread ditampilkan
+                                {kursusTerpilih && kursusTerpilih.jumlah_thread > threads.length
+                                    ? ` dari ${kursusTerpilih.jumlah_thread}`
+                                    : ''}
+                            </p>
                         </div>
                         <Button
                             size="sm"
@@ -163,6 +183,11 @@ export default function TanyaJawab({
                                         <span className="rounded-full bg-[#eef2ff] px-2 py-0.5 font-mono text-[9px] font-bold tracking-widest text-[#2f57ef] uppercase">
                                             {t.author_role}
                                         </span>
+                                        {t.replies.length === 0 && (
+                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[9px] font-bold tracking-widest text-amber-700 uppercase">
+                                                Belum dijawab
+                                            </span>
+                                        )}
                                         <span className="ml-auto font-mono text-[10px] text-[#556475]">
                                             {formatTanggal(t.created_at)}
                                         </span>

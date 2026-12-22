@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use laravel::db::Json;
+use laravel::db::{self, Json, col};
 use laravel::model::{create, row, update};
 use laravel::time::Timestamp;
 
@@ -582,6 +582,49 @@ pub struct HalamanPertanyaan {
     pub total: u64,
 }
 
+#[derive(Default)]
+struct HitunganThread {
+    jumlah: u64,
+    belum_dijawab: u64,
+}
+
+/// Hitung thread per course dan daftar thread belum dijawab (urut terbaru).
+async fn hitung_thread(course_ids: &[u64]) -> Hasil<(Vec<u64>, HashMap<u64, HitunganThread>)> {
+    let mut per_kursus: HashMap<u64, HitunganThread> =
+        course_ids.iter().map(|id| (*id, HitunganThread::default())).collect();
+    if course_ids.is_empty() {
+        return Ok((Vec::new(), per_kursus));
+    }
+    let query = Discussion::query()
+        .filter(Discussion::course_id.is_in(course_ids.to_vec()))
+        .order_by(Discussion::created_at.desc())
+        .order_by(Discussion::id.desc());
+    // Urutan kedua pluck sama, jadi barisnya bisa dipasangkan tanpa memuat isi thread.
+    let course_per_thread: Vec<u64> = query.clone().pluck(Discussion::course_id).await.map_err(sistem)?;
+    let id_per_thread: Vec<u64> = query.pluck(Discussion::id).await.map_err(sistem)?;
+    let terjawab: HashSet<u64> = if id_per_thread.is_empty() {
+        HashSet::new()
+    } else {
+        DiscussionReply::query()
+            .filter(DiscussionReply::thread_id.is_in(id_per_thread.clone()))
+            .pluck(DiscussionReply::thread_id)
+            .await
+            .map_err(sistem)?
+            .into_iter()
+            .collect()
+    };
+    let mut belum = Vec::new();
+    for (course_id, thread_id) in course_per_thread.into_iter().zip(id_per_thread) {
+        let hitungan = per_kursus.entry(course_id).or_default();
+        hitungan.jumlah += 1;
+        if !terjawab.contains(&thread_id) {
+            hitungan.belum_dijawab += 1;
+            belum.push(thread_id);
+        }
+    }
+    Ok((belum, per_kursus))
+}
+
 async fn id_thread_belum_dijawab(pelaku: &Pelaku) -> Hasil<Vec<u64>> {
     if !pelaku.mentor && !pelaku.admin {
         return Err(tidak_berizin("Khusus mentor atau admin"));
@@ -591,24 +634,7 @@ async fn id_thread_belum_dijawab(pelaku: &Pelaku) -> Hasil<Vec<u64>> {
         query = query.filter(KursusKatalog::mentor_id.eq(pelaku.user_id));
     }
     let course_ids: Vec<u64> = query.pluck(KursusKatalog::id).await.map_err(sistem)?;
-    if course_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let thread_ids: Vec<u64> = Discussion::query()
-        .filter(Discussion::course_id.is_in(course_ids))
-        .order_by(Discussion::created_at.desc())
-        .order_by(Discussion::id.desc())
-        .pluck(Discussion::id)
-        .await
-        .map_err(sistem)?;
-    let terjawab: HashSet<u64> = DiscussionReply::query()
-        .filter(DiscussionReply::thread_id.is_in(thread_ids.clone()))
-        .pluck(DiscussionReply::thread_id)
-        .await
-        .map_err(sistem)?
-        .into_iter()
-        .collect();
-    Ok(thread_ids.into_iter().filter(|id| !terjawab.contains(id)).collect())
+    Ok(hitung_thread(&course_ids).await?.0)
 }
 
 pub async fn daftar_belum_dijawab(pelaku: &Pelaku, limit_raw: u64) -> Hasil<HalamanPertanyaan> {
@@ -659,6 +685,47 @@ pub async fn daftar_belum_dijawab(pelaku: &Pelaku, limit_raw: u64) -> Hasil<Hala
 
 pub async fn jumlah_belum_dijawab(pelaku: &Pelaku) -> Hasil<u64> {
     Ok(id_thread_belum_dijawab(pelaku).await?.len() as u64)
+}
+
+async fn kursus_terbit_milik(user_id: u64) -> Hasil<Vec<KursusKatalog>> {
+    KursusKatalog::query()
+        .filter(KursusKatalog::mentor_id.eq(user_id) & KursusKatalog::status.eq("published"))
+        .order_by(KursusKatalog::title)
+        .order_by(KursusKatalog::id)
+        .get()
+        .await
+        .map_err(sistem)
+}
+
+pub struct RingkasanKursusTanyaJawab {
+    pub id: u64,
+    pub title: String,
+    pub slug: String,
+    pub jumlah_thread: u64,
+    pub belum_dijawab: u64,
+}
+
+/// Kursus terbit milik mentor beserta hitungan thread dan pertanyaan belum dijawab.
+pub async fn ringkasan_tanya_jawab(pelaku: &Pelaku) -> Hasil<Vec<RingkasanKursusTanyaJawab>> {
+    if !pelaku.mentor && !pelaku.admin {
+        return Err(tidak_berizin("Khusus mentor atau admin"));
+    }
+    let kursus = kursus_terbit_milik(pelaku.user_id).await?;
+    let course_ids: Vec<u64> = kursus.iter().map(|k| k.id).collect();
+    let (_, hitungan) = hitung_thread(&course_ids).await?;
+    Ok(kursus
+        .into_iter()
+        .map(|k| {
+            let h = hitungan.get(&k.id);
+            RingkasanKursusTanyaJawab {
+                id: k.id,
+                title: k.title,
+                slug: k.slug,
+                jumlah_thread: h.map_or(0, |h| h.jumlah),
+                belum_dijawab: h.map_or(0, |h| h.belum_dijawab),
+            }
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -862,6 +929,54 @@ pub async fn daftar_ulasan_mentor(pelaku: &Pelaku, page_raw: u64, limit_raw: u64
         page,
         limit,
     })
+}
+
+pub struct RingkasanUlasanKursus {
+    pub id: u64,
+    pub title: String,
+    pub slug: String,
+    pub jumlah_ulasan: u64,
+    pub rata_rating: f64,
+}
+
+/// Kursus terbit milik mentor dengan jumlah ulasan dan rata-rata rating.
+pub async fn ringkasan_ulasan_mentor(pelaku: &Pelaku) -> Hasil<Vec<RingkasanUlasanKursus>> {
+    if !pelaku.mentor && !pelaku.admin {
+        return Err(tidak_berizin("Khusus mentor atau admin"));
+    }
+    let kursus = kursus_terbit_milik(pelaku.user_id).await?;
+    let course_ids: Vec<u64> = kursus.iter().map(|k| k.id).collect();
+    let mut agregat: HashMap<u64, (u64, i64)> = HashMap::new();
+    if !course_ids.is_empty() {
+        let baris = db::table("reviews")
+            .filter(col("course_id").is_in(&course_ids))
+            .select(["course_id", "rating"])
+            .get::<(u64, i64)>()
+            .await
+            .map_err(sistem)?;
+        for (course_id, rating) in baris {
+            let entri = agregat.entry(course_id).or_insert((0, 0));
+            entri.0 += 1;
+            entri.1 += rating;
+        }
+    }
+    Ok(kursus
+        .into_iter()
+        .map(|k| {
+            let (jumlah_ulasan, total_rating) = agregat.get(&k.id).copied().unwrap_or((0, 0));
+            RingkasanUlasanKursus {
+                id: k.id,
+                title: k.title,
+                slug: k.slug,
+                jumlah_ulasan,
+                rata_rating: if jumlah_ulasan == 0 {
+                    0.0
+                } else {
+                    total_rating as f64 / jumlah_ulasan as f64
+                },
+            }
+        })
+        .collect())
 }
 
 pub async fn hapus_ulasan(pelaku: &Pelaku, review_id: u64) -> Hasil<()> {
