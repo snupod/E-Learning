@@ -96,7 +96,16 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   `schedule:list` menampilkan `pencarian-sinkron 0 * * * *`, test pencarian,
   pencarian_http, guard_peran hijau, clippy bersih.
 
-## Terblokir / lanjutan- **Agen paralel (worktree terpisah) yang sudah digabung ke `main`:**
+## Terblokir / lanjutan
+
+- **Modul AI dihapus (keputusan pemilik, `0e584a1`):** seluruh modul `ai`,
+  kontrak kernel `PemenuhOrderAi` + adaptor, integrasi checkout/fulfillment
+  order AI dan model `AiOrder` di pembayaran, config `Ai`, 9 migrasi pembuat
+  tabel AI, dan test AI. Diganti satu migrasi forward-only
+  `drop_ai_tables` untuk database lama. `AI_APP_URL` menjadi `SSO_APP_URL`
+  di section `Identitas`. Baris proses AI dan `pembayaran_ai_checkout`
+  dihapus dari `TUGAS.md`; peta modul di `AGENTS.md` diperbarui. Verifikasi
+  matriks uji/batas modul/batas framework hijau; suite penuh menyusul.- **Agen paralel (worktree terpisah) yang sudah digabung ke `main`:**
   - `fitur-transaksi` (commit `b6178db`): kontrak kernel `PenyediaTransaksiPeserta`
     + adaptor pembayaran, tab "Transaksi" di `BelajarSaya` dengan unduh invoice.
     Verifikasi: `belajar_web` 5/5, clippy, typecheck/lint hijau.
