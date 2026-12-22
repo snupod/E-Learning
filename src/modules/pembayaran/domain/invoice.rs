@@ -57,20 +57,6 @@ pub struct DataInvoicePdf {
     pub mock: bool,
 }
 
-fn lolos_pdf(teks: &str) -> String {
-    let mut hasil = String::with_capacity(teks.len());
-    for kar in teks.chars() {
-        match kar {
-            '\\' => hasil.push_str("\\\\"),
-            '(' => hasil.push_str("\\("),
-            ')' => hasil.push_str("\\)"),
-            kar if kar.is_ascii() && !kar.is_control() => hasil.push(kar),
-            _ => hasil.push('?'),
-        }
-    }
-    hasil
-}
-
 /// Baris-baris teks PDF (satu baris = satu penempatan teks).
 pub fn baris_pdf(data: &DataInvoicePdf) -> Vec<String> {
     let mut baris = vec![
@@ -99,41 +85,8 @@ pub fn baris_pdf(data: &DataInvoicePdf) -> Vec<String> {
     baris
 }
 
-/// Render PDF 1.4 minimal tidak terkompresi: katalog + satu halaman +
-/// satu stream teks Helvetica + font bawaan. Byte offset xref dihitung.
+/// Render PDF 1.4 minimal tidak terkompresi lewat penulis teks kernel
+/// (Helvetica 12, sama seperti dokumen invoice sebelumnya).
 pub fn render_pdf(data: &DataInvoicePdf) -> Vec<u8> {
-    let mut stream = String::from("BT /F1 12 Tf 16 TL 48 800 Td\n");
-    for baris in baris_pdf(data) {
-        stream.push_str(&format!("({}) Tj T*\n", lolos_pdf(&baris)));
-    }
-    stream.push_str("ET\n");
-
-    let objek: [String; 5] = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R \
-         /Resources << /Font << /F1 5 0 R >> >> >>"
-            .to_owned(),
-        format!("<< /Length {} >>\nstream\n{stream}endstream", stream.len()),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_owned(),
-    ];
-
-    let mut dokumen = Vec::from(&b"%PDF-1.4\n"[..]);
-    let mut offsets = [0usize; 5];
-    for (i, isi) in objek.iter().enumerate() {
-        offsets[i] = dokumen.len();
-        dokumen.extend_from_slice(format!("{} 0 obj\n{isi}\nendobj\n", i + 1).as_bytes());
-    }
-    let xref = dokumen.len();
-    let mut xref_teks = format!("xref\n0 {}\n", objek.len() + 1);
-    xref_teks.push_str("0000000000 65535 f \n");
-    for offset in offsets {
-        xref_teks.push_str(&format!("{offset:010} 00000 n \n"));
-    }
-    xref_teks.push_str(&format!(
-        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
-        objek.len() + 1
-    ));
-    dokumen.extend_from_slice(xref_teks.as_bytes());
-    dokumen
+    crate::kernel::pdf::render_pdf_teks(&baris_pdf(data), 12)
 }

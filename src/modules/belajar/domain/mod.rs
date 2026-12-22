@@ -19,8 +19,9 @@ pub use progres::{
     persen_selesai, transisi_selesai_kursus, tugas_dihitung_selesai,
 };
 pub use sertifikat::{
-    LEASE_RENDER_MENIT, MAKS_PERCOBAAN_RENDER, StatusSertifikat, boleh_klaim_render, boleh_terbit, format_kode,
-    kode_valid, masih_bisa_render, normalisasi_kode, percobaan_berikutnya, samarkan_email,
+    DataSertifikatPdf, LEASE_RENDER_MENIT, MAKS_PERCOBAAN_RENDER, StatusSertifikat, baris_sertifikat,
+    boleh_klaim_render, boleh_terbit, format_kode, kode_valid, kunci_pdf_sertifikat, masih_bisa_render,
+    normalisasi_kode, percobaan_berikutnya, render_pdf_sertifikat, samarkan_email,
 };
 pub use tugas::{
     HasilTugasMcq, JawabanTugas, JenisTugas, PenempatanUtama, SoalTugas, boleh_kumpul_ulang_esai,

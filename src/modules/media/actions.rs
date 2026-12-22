@@ -373,6 +373,42 @@ pub async fn complete_thumbnail(aktor_id: u64, peran: &str, key: &str) -> HasilP
     HasilProses::Sukses(ThumbnailDto { key: target })
 }
 
+/// Masukan pencatatan PDF sertifikat terbitan server.
+pub struct SertifikatTerbitanMasuk {
+    pub key: String,
+    pub mime: String,
+    pub ukuran_bytes: u64,
+    pub pemilik_user_id: u64,
+    pub course_id: u64,
+}
+
+/// Catat PDF sertifikat terbitan server sebagai baris media siap pakai.
+/// Idempoten per key: baris yang sudah ada tidak diubah.
+pub async fn catat_sertifikat(masuk: SertifikatTerbitanMasuk) -> Result<(), Galat> {
+    let sudah = Media::query()
+        .filter(Media::key.eq(masuk.key.clone()))
+        .exists()
+        .await
+        .map_err(sistem)?;
+    if sudah {
+        return Ok(());
+    }
+    create!(Media {
+        key: masuk.key,
+        kind: JenisMedia::Certificates,
+        mime: masuk.mime,
+        size_bytes: masuk.ukuran_bytes,
+        owner_user_id: Some(masuk.pemilik_user_id),
+        course_id: Some(masuk.course_id),
+        attachment_ref: None::<String>,
+        thumbnail_key: None::<String>,
+        status: StatusMedia::Ready,
+    })
+    .await
+    .map_err(sistem)?;
+    Ok(())
+}
+
 async fn cari_media(key: &str) -> Result<Media, Galat> {
     match Media::first_where(Media::key.eq(key.to_owned())).await {
         Ok(Some(media)) => Ok(media),

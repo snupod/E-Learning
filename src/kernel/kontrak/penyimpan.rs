@@ -53,4 +53,8 @@ pub trait Penyimpan: Send + Sync {
 
     /// Isi objek `key` (untuk streaming gambar publik oleh server).
     fn ambil<'a>(&'a self, key: &'a str) -> MasaDepan<'a, Result<Vec<u8>, Galat>>;
+
+    /// Unggah (timpa) isi objek `key`; dipakai proses server yang menerbitkan
+    /// berkas sendiri, seperti PDF sertifikat.
+    fn unggah<'a>(&'a self, key: &'a str, isi: &'a [u8]) -> MasaDepan<'a, Result<(), Galat>>;
 }
