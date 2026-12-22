@@ -5,17 +5,27 @@ import {
     Check,
     CheckCircle2,
     FileText,
+    Maximize2,
     MessageCircleQuestion,
+    Minimize2,
     NotebookPen,
+    Pause,
+    Play,
     PlayCircle,
     Trophy,
+    Volume2,
+    VolumeX,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { FlashcardDeck, type FlashcardQuestion } from '../../components/FlashcardDeck';
+import { LessonYoutube } from '../../components/LessonYoutube';
+import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { unggahBerkas } from '../../lib/unggah';
 import { cn, formatTanggal, formatDuration } from '../../lib/utils';
+import { PenyimpanPosisi, VideoWatch } from '../../lib/video-watch';
 
 const KONFIG_SANITASI = {
     ALLOWED_TAGS: [
@@ -156,10 +166,30 @@ interface Catatan {
 const BERKAS_KELAS =
     'w-full min-w-0 rounded-lg border border-[#d4dced] bg-white px-3.5 py-2.5 text-[15px] transition outline-none placeholder:text-[#556475] hover:border-[#2f57ef] focus:border-[#2f57ef] focus:ring-2 focus:ring-[#2f57ef]/40';
 
-function embedYoutube(raw: string | null): string | null {
-    if (!raw) return null;
-    const m = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/);
-    return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+/** Ubah tautan YouTube (watch / youtu.be / embed / shorts) menjadi URL embed, atau null jika bukan YouTube. */
+function toYoutubeEmbedUrl(raw: string): string | null {
+    try {
+        const u = new URL(raw);
+        const host = u.hostname.replace(/^www\./, '').toLowerCase();
+        let id = '';
+        if (host === 'youtu.be') {
+            id = u.pathname.split('/').filter(Boolean)[0] ?? '';
+        } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+            if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/')) {
+                id = u.pathname.split('/')[2] ?? '';
+            } else {
+                id = u.searchParams.get('v') ?? '';
+            }
+        }
+        return /^[\w-]{6,}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Waktu pemutar "m:ss" yang tetap menampilkan 0:00 (formatDuration(0) = ""). */
+function waktuVideo(sec: number): string {
+    return formatDuration(Math.max(0, Math.floor(sec || 0))) || '0:00';
 }
 
 function ikonTipe(tipe: string) {
@@ -174,18 +204,239 @@ function ikonTipe(tipe: string) {
 // Kuis
 // ---------------------------------------------------------------------------
 
-function BagianKuis({ courseId, lecture, quiz }: { courseId: number; lecture: DetailItem; quiz: Kuis }) {
+/**
+ * Ringkasan evaluasi setelah percobaan (port `EvaluationSummaryCard` lama):
+ * status lulus/menunggu/kesempatan habis, statistik, aksi ulangi + lanjut,
+ * dan pratinjau jawaban lewat FlashcardDeck (read-only).
+ *
+ * Catatan data: props halaman tidak membawa daftar review per soal (kunci
+ * benar/salah), jadi pratinjau hanya menampilkan soal + jawaban siswa dan
+ * kunci jawaban tidak diwarnai.
+ */
+function RingkasanEvaluasi({
+    skor,
+    judulSkor = 'Nilai Anda',
+    maxSkor = 100,
+    batasLulus,
+    benar,
+    total,
+    percobaanTerpakai,
+    percobaanSisa,
+    maksPercobaan,
+    lulus,
+    menunggu = false,
+    catatan,
+    onUlangi,
+    labelUlangi = 'Ulangi Ujian',
+    onLanjut,
+    onPratinjau,
+}: {
+    skor: number;
+    judulSkor?: string;
+    maxSkor?: number;
+    batasLulus: number;
+    benar?: number | null;
+    total?: number | null;
+    percobaanTerpakai: number;
+    percobaanSisa: number;
+    maksPercobaan: number;
+    lulus: boolean;
+    menunggu?: boolean;
+    catatan?: string;
+    onUlangi?: () => void;
+    labelUlangi?: string;
+    onLanjut?: () => void;
+    onPratinjau?: () => void;
+}) {
+    if (menunggu) {
+        return (
+            <div className="space-y-4">
+                <div className="text-center">
+                    <p className="text-2xl font-extrabold text-[#2443c8]">MENUNGGU PENILAIAN</p>
+                    <p className="mt-1 text-sm text-[#556475]">
+                        Jawaban esai Anda sedang dinilai mentor. Nilai akan muncul di halaman Nilai setelah dikoreksi.
+                    </p>
+                </div>
+                <Alert variant="success">
+                    <AlertDescription className="font-mono text-xs">
+                        JAWABAN TERKIRIM · MENUNGGU PENILAIAN MENTOR
+                    </AlertDescription>
+                </Alert>
+                {onLanjut && (
+                    <div className="flex justify-end pt-2">
+                        <Button onClick={onLanjut}>Lanjut ke Materi Berikutnya →</Button>
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    const adaBenar = benar != null && total != null;
+    const salah = Math.max(0, (total ?? 0) - (benar ?? 0));
+
+    return (
+        <div className="space-y-4">
+            <div className="text-center">
+                {lulus ? (
+                    <>
+                        <p className="text-2xl font-extrabold text-[#2443c8]">LULUS</p>
+                        <p className="mt-1 font-mono text-xs tracking-widest text-[#556475]">EVALUASI SUDAH DIKUASAI</p>
+                    </>
+                ) : percobaanSisa > 0 || maksPercobaan === 0 ? (
+                    <>
+                        <p className="text-2xl font-extrabold text-[#b00020]">BELUM LULUS</p>
+                        <p className="mt-1 font-mono text-xs tracking-widest text-[#556475]">
+                            {maksPercobaan === 0
+                                ? 'MASIH BISA MENGULANG — PERCOBAAN TANPA BATAS'
+                                : 'NILAI BELUM MENCAPAI BATAS MINIMUM'}
+                        </p>
+                    </>
+                ) : (
+                    <>
+                        <p className="text-2xl font-extrabold text-[#b00020]">KESEMPATAN HABIS</p>
+                        <p className="mt-1 font-mono text-xs tracking-widest text-[#556475]">
+                            {percobaanTerpakai} PERCOBAAN TERCATAT
+                        </p>
+                    </>
+                )}
+            </div>
+
+            <Alert variant={lulus ? 'success' : 'destructive'}>
+                <AlertDescription className="font-mono text-xs">
+                    {adaBenar
+                        ? `SKOR: ${skor}${maxSkor !== 100 ? ` / ${maxSkor}` : ''} · BENAR ${benar}/${total} ${lulus ? '· LULUS' : `· PERCOBAAN TERSISA ${percobaanSisa}`}`
+                        : `${judulSkor.toUpperCase()}: ${skor} · MINIMUM ${batasLulus} ${lulus ? '· LULUS' : `· PERCOBAAN TERSISA ${percobaanSisa}`}`}
+                </AlertDescription>
+            </Alert>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-[#e6e3f1] bg-[#f5f7fa]/70 p-3">
+                    <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                        {judulSkor}
+                    </p>
+                    <p
+                        className={cn(
+                            'mt-1 font-mono text-xl font-extrabold',
+                            lulus ? 'text-emerald-600' : 'text-[#b00020]',
+                        )}
+                    >
+                        {skor}
+                        {maxSkor !== 100 && <span className="text-xs font-semibold text-[#556475]"> / {maxSkor}</span>}
+                    </p>
+                </div>
+                <div className="rounded-lg border border-[#e6e3f1] bg-[#f5f7fa]/70 p-3">
+                    <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                        Minimum Nilai
+                    </p>
+                    <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">{batasLulus}</p>
+                </div>
+                {adaBenar ? (
+                    <div className="rounded-lg border border-[#e6e3f1] bg-[#f5f7fa]/70 p-3">
+                        <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                            Jawaban Benar / Salah
+                        </p>
+                        <p className="mt-1 font-mono text-sm font-bold text-[#192335]">
+                            <span className="text-emerald-600">{benar} Benar</span> ·{' '}
+                            <span className="text-[#b00020]">{salah} Salah</span>
+                        </p>
+                    </div>
+                ) : (
+                    <div className="rounded-lg border border-[#e6e3f1] bg-[#f5f7fa]/70 p-3">
+                        <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                            Percobaan Terpakai
+                        </p>
+                        <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">{percobaanTerpakai}</p>
+                    </div>
+                )}
+                <div className="rounded-lg border border-[#e6e3f1] bg-[#f5f7fa]/70 p-3">
+                    <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#556475] uppercase">
+                        Sisa Percobaan
+                    </p>
+                    <p className="mt-1 font-mono text-xl font-extrabold text-[#192335]">
+                        {maksPercobaan === 0 ? (
+                            <span title="Percobaan tanpa batas">∞</span>
+                        ) : (
+                            <>
+                                {percobaanSisa}
+                                <span className="text-xs font-semibold text-[#556475]"> / {maksPercobaan}</span>
+                            </>
+                        )}
+                    </p>
+                </div>
+            </div>
+
+            {catatan && <p className="text-center font-mono text-[11px] text-[#556475]">{catatan}</p>}
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {onPratinjau && (
+                    <Button variant="outline" onClick={onPratinjau}>
+                        👁 Pratinjau Jawaban
+                    </Button>
+                )}
+                {!lulus && (percobaanSisa > 0 || maksPercobaan === 0) && onUlangi && (
+                    <Button onClick={onUlangi}>{labelUlangi}</Button>
+                )}
+                {onLanjut && (
+                    <Button variant="violet" onClick={onLanjut}>
+                        Lanjut ke Materi Berikutnya →
+                    </Button>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function soalKuis(q: Kuis['questions'][number]): FlashcardQuestion {
+    return {
+        prompt: q.prompt,
+        options: q.options,
+        type: q.question_type === 'essay' ? 'essay' : 'mcq',
+    };
+}
+
+function BagianKuis({
+    courseId,
+    lecture,
+    quiz,
+    onLanjut,
+}: {
+    courseId: number;
+    lecture: DetailItem;
+    quiz: Kuis;
+    onLanjut?: () => void;
+}) {
     const [jawaban, setJawaban] = useState<(number | string)[]>(() =>
         quiz.questions.map((q) => (q.question_type === 'essay' ? '' : -1)),
     );
+    const [seed, setSeed] = useState(0);
+    const [setelahKirim, setSetelahKirim] = useState(false);
+    const [pratinjau, setPratinjau] = useState(false);
     const form = useForm({ answers: jawaban });
+    const soal = useMemo(() => quiz.questions.map(soalKuis), [quiz.questions]);
+    const habis = quiz.max_attempts > 0 && quiz.attempts_left <= 0;
+    const lengkap = quiz.questions.every((q, qi) => {
+        const a = jawaban[qi];
+        if (q.question_type === 'essay') return typeof a === 'string' && a.trim().length > 0;
+        return typeof a === 'number' && a >= 0;
+    });
+    const adaJawaban = jawaban.some((a) => (typeof a === 'string' ? a.trim().length > 0 : a !== -1));
+    const ringkasan = quiz.passed || quiz.pending_review || habis || setelahKirim;
 
     const kirim = () => {
         form.setData('answers', jawaban);
-        form.post(`/belajar/${courseId}/lectures/${lecture.id}/quiz-attempt`, { preserveScroll: true });
+        form.post(`/belajar/${courseId}/lectures/${lecture.id}/quiz-attempt`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => setSetelahKirim(true),
+        });
     };
 
-    const habis = quiz.attempts_left <= 0;
+    const ulangi = () => {
+        setSetelahKirim(false);
+        setPratinjau(false);
+        setJawaban(quiz.questions.map((q) => (q.question_type === 'essay' ? '' : -1)));
+        setSeed((s) => s + 1);
+    };
 
     return (
         <section className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
@@ -207,56 +458,69 @@ function BagianKuis({ courseId, lecture, quiz }: { courseId: number; lecture: De
                 )}
             </div>
 
-            <div className="mt-5 space-y-6">
-                {quiz.questions.map((q, qi) => (
-                    <fieldset key={qi}>
-                        <legend className="text-sm leading-relaxed font-semibold">
-                            {qi + 1}. {q.prompt}
-                        </legend>
-                        {q.question_type === 'essay' ? (
-                            <textarea
-                                className={`${BERKAS_KELAS} mt-2`}
-                                rows={4}
-                                value={typeof jawaban[qi] === 'string' ? (jawaban[qi] as string) : ''}
-                                disabled={habis}
-                                onChange={(e) => {
-                                    const next = [...jawaban];
-                                    next[qi] = e.target.value;
-                                    setJawaban(next);
-                                }}
-                                placeholder="Tulis jawaban esai Anda…"
+            {ringkasan ? (
+                <div className="mt-5">
+                    {pratinjau ? (
+                        <div className="space-y-4">
+                            <FlashcardDeck
+                                questions={soal}
+                                answers={jawaban}
+                                nameKey={`pratinjau-kuis-${lecture.id}`}
+                                readOnly
                             />
-                        ) : (
-                            <div className="mt-2 space-y-1.5">
-                                {(q.options ?? []).map((opsi, oi) => (
-                                    <label
-                                        key={oi}
-                                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#e6e3f1] px-3.5 py-2.5 text-sm transition hover:border-[#2f57ef]"
-                                    >
-                                        <input
-                                            type="radio"
-                                            name={`kuis-${lecture.id}-${qi}`}
-                                            checked={jawaban[qi] === oi}
-                                            disabled={habis}
-                                            onChange={() => {
-                                                const next = [...jawaban];
-                                                next[qi] = oi;
-                                                setJawaban(next);
-                                            }}
-                                        />
-                                        <span>{opsi}</span>
-                                    </label>
-                                ))}
+                            <div className="flex justify-center">
+                                <Button variant="outline" className="text-xs" onClick={() => setPratinjau(false)}>
+                                    ← Kembali ke Ringkasan
+                                </Button>
                             </div>
-                        )}
-                    </fieldset>
-                ))}
-            </div>
-
+                        </div>
+                    ) : (
+                        <RingkasanEvaluasi
+                            skor={quiz.best_score ?? 0}
+                            judulSkor="Nilai Terbaik"
+                            batasLulus={quiz.pass_score}
+                            percobaanTerpakai={quiz.attempts_used}
+                            percobaanSisa={quiz.attempts_left}
+                            maksPercobaan={quiz.max_attempts}
+                            lulus={quiz.passed}
+                            menunggu={quiz.pending_review}
+                            catatan={quiz.essay_count > 0 ? `${quiz.essay_count} soal esai dinilai mentor.` : undefined}
+                            onUlangi={ulangi}
+                            onLanjut={onLanjut}
+                            onPratinjau={adaJawaban ? () => setPratinjau(true) : undefined}
+                        />
+                    )}
+                </div>
+            ) : (
+                <>
+                    <div className="mt-5">
+                        <FlashcardDeck
+                            key={`kuis-${lecture.id}-${seed}`}
+                            questions={soal}
+                            answers={jawaban}
+                            nameKey={`kuis-${lecture.id}`}
+                            shuffleSeed={seed}
+                            onAnswer={(qi, v) => {
+                                if (Array.isArray(v)) return;
+                                setJawaban((prev) => {
+                                    const next = [...prev];
+                                    next[qi] = v;
+                                    return next;
+                                });
+                            }}
+                        />
+                    </div>
+                    <Button className="mt-5" disabled={habis || form.processing || !lengkap} onClick={kirim}>
+                        {habis ? 'Percobaan habis' : form.processing ? 'Menilai…' : 'Kirim Jawaban'}
+                    </Button>
+                    {!lengkap && (
+                        <p className="mt-2 font-mono text-[10px] text-[#556475]">
+                            Jawab semua pertanyaan untuk mengirim.
+                        </p>
+                    )}
+                </>
+            )}
             {form.errors.answers && <p className="mt-3 text-sm font-semibold text-[#b00020]">{form.errors.answers}</p>}
-            <Button className="mt-5" disabled={habis || form.processing} onClick={kirim}>
-                {habis ? 'Percobaan habis' : form.processing ? 'Mengirim…' : 'Kirim Jawaban'}
-            </Button>
         </section>
     );
 }
@@ -312,11 +576,18 @@ function BagianCatatan({
 // Tugas (termasuk alur lampiran browser lama: presign → PUT → kumpul)
 // ---------------------------------------------------------------------------
 
+function soalTugas(q: Tugas['questions'][number]): FlashcardQuestion {
+    return { prompt: q.prompt, options: q.options, multi: q.is_multi };
+}
+
 function KartuTugas({ tugas }: { tugas: Tugas }) {
     const isMcq = tugas.assignment_type === 'mcq';
     const [jawaban, setJawaban] = useState<(number | number[])[]>(() =>
         tugas.questions.map((q) => (q.is_multi ? [] : -1)),
     );
+    const [seed, setSeed] = useState(0);
+    const [ulang, setUlang] = useState(false);
+    const [pratinjau, setPratinjau] = useState(false);
     const [teks, setTeks] = useState('');
     const [fileKey, setFileKey] = useState<string | null>(null);
     const [fileName, setFileName] = useState<string | null>(null);
@@ -328,6 +599,18 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
         file_name: null as string | null,
         answers: [] as (number | number[])[],
     });
+    const soal = useMemo(() => tugas.questions.map(soalTugas), [tugas.questions]);
+    const sub = tugas.my_submission;
+    const maksPercobaan = tugas.max_attempts ?? 3;
+    const sisaPercobaan = sub?.attempts_left ?? (sub ? Math.max(0, maksPercobaan - 1) : maksPercobaan);
+    const lulus = sub?.passed ?? (sub?.status === 'graded' && (sub.score ?? 0) >= (tugas.pass_score ?? 70));
+    const menunggu = Boolean(sub) && sub?.status !== 'graded';
+    const lengkap = tugas.questions.every((q, i) => {
+        const a = jawaban[i];
+        return q.is_multi ? Array.isArray(a) && a.length > 0 : typeof a === 'number' && a >= 0;
+    });
+    const ringkasan = isMcq && Boolean(sub) && !ulang;
+    const adaJawaban = jawaban.some((a) => (Array.isArray(a) ? a.length > 0 : a !== -1));
 
     const pilihFile = async (file: File | null) => {
         if (!file) return;
@@ -351,10 +634,19 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
             file_name: fileName,
             answers: isMcq ? jawaban : [],
         });
-        form.post(`/belajar/tugas/${tugas.id}/kumpul`, { preserveScroll: true });
+        form.post(`/belajar/tugas/${tugas.id}/kumpul`, {
+            preserveScroll: true,
+            preserveState: isMcq,
+            onSuccess: () => setUlang(false),
+        });
     };
 
-    const sub = tugas.my_submission;
+    const mulaiUlang = () => {
+        setUlang(true);
+        setPratinjau(false);
+        setJawaban(tugas.questions.map((q) => (q.is_multi ? [] : -1)));
+        setSeed((s) => s + 1);
+    };
 
     return (
         <article className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
@@ -372,7 +664,7 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
                 />
             )}
 
-            {sub && (
+            {sub && !isMcq && (
                 <div className="mt-4 rounded-lg border border-[#e6e3f1] bg-[#f5f7fa] px-4 py-3 text-sm">
                     <p className="font-semibold">
                         Pengumpulan terakhir: {sub.status}
@@ -386,51 +678,69 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
                 </div>
             )}
 
-            {isMcq && tugas.questions.length > 0 && (
-                <div className="mt-4 space-y-5">
-                    {tugas.questions.map((q, qi) => (
-                        <fieldset key={qi}>
-                            <legend className="text-sm font-semibold">
-                                {qi + 1}. {q.prompt}
-                            </legend>
-                            <div className="mt-2 space-y-1.5">
-                                {q.options.map((opsi, oi) => {
-                                    const terpilih = q.is_multi
-                                        ? Array.isArray(jawaban[qi]) && (jawaban[qi] as number[]).includes(oi)
-                                        : jawaban[qi] === oi;
-                                    return (
-                                        <label
-                                            key={oi}
-                                            className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#e6e3f1] px-3.5 py-2.5 text-sm transition hover:border-[#2f57ef]"
-                                        >
-                                            <input
-                                                type={q.is_multi ? 'checkbox' : 'radio'}
-                                                name={`tugas-${tugas.id}-${qi}`}
-                                                checked={terpilih}
-                                                onChange={() => {
-                                                    const next = [...jawaban];
-                                                    if (q.is_multi) {
-                                                        const kini = Array.isArray(next[qi])
-                                                            ? [...(next[qi] as number[])]
-                                                            : [];
-                                                        next[qi] = kini.includes(oi)
-                                                            ? kini.filter((v) => v !== oi)
-                                                            : [...kini, oi];
-                                                    } else {
-                                                        next[qi] = oi;
-                                                    }
-                                                    setJawaban(next);
-                                                }}
-                                            />
-                                            <span>{opsi}</span>
-                                        </label>
-                                    );
-                                })}
+            {isMcq &&
+                (ringkasan ? (
+                    <div className="mt-4">
+                        {pratinjau ? (
+                            <div className="space-y-4">
+                                <FlashcardDeck
+                                    questions={soal}
+                                    answers={jawaban}
+                                    nameKey={`pratinjau-tugas-${tugas.id}`}
+                                    readOnly
+                                />
+                                <div className="flex justify-center">
+                                    <Button variant="outline" className="text-xs" onClick={() => setPratinjau(false)}>
+                                        ← Kembali ke Ringkasan
+                                    </Button>
+                                </div>
                             </div>
-                        </fieldset>
-                    ))}
-                </div>
-            )}
+                        ) : (
+                            <RingkasanEvaluasi
+                                skor={sub?.score ?? 0}
+                                maxSkor={tugas.max_score}
+                                batasLulus={tugas.pass_score ?? 70}
+                                benar={sub?.correct}
+                                total={sub?.total}
+                                percobaanTerpakai={Math.max(0, maksPercobaan - sisaPercobaan)}
+                                percobaanSisa={sisaPercobaan}
+                                maksPercobaan={maksPercobaan}
+                                lulus={lulus}
+                                menunggu={menunggu}
+                                labelUlangi="Ulangi Tugas"
+                                onUlangi={mulaiUlang}
+                                onPratinjau={adaJawaban ? () => setPratinjau(true) : undefined}
+                            />
+                        )}
+                    </div>
+                ) : tugas.questions.length > 0 ? (
+                    <div className="mt-4 space-y-3">
+                        <FlashcardDeck
+                            key={`tugas-${tugas.id}-${seed}`}
+                            questions={soal}
+                            answers={jawaban}
+                            nameKey={`tugas-${tugas.id}`}
+                            shuffleSeed={seed}
+                            onAnswer={(qi, v) => {
+                                setJawaban((prev) => {
+                                    const next = [...prev];
+                                    next[qi] = v as number | number[];
+                                    return next;
+                                });
+                            }}
+                            onSubmit={kirim}
+                            submitDisabled={form.processing || !lengkap}
+                        />
+                        {!lengkap && (
+                            <p className="font-mono text-[10px] text-[#556475]">
+                                Jawab semua pertanyaan untuk mengirim.
+                            </p>
+                        )}
+                        {form.errors.answers && (
+                            <p className="text-sm font-semibold text-[#b00020]">{form.errors.answers}</p>
+                        )}
+                    </div>
+                ) : null)}
 
             {!isMcq && (
                 <textarea
@@ -442,23 +752,31 @@ function KartuTugas({ tugas }: { tugas: Tugas }) {
                 />
             )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-                <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#d4dced] px-4 py-2 text-xs font-semibold transition hover:border-[#2f57ef] hover:text-[#2f57ef]">
-                    {mengunggah ? 'Mengunggah…' : fileName ? `Ganti file (${fileName})` : 'Lampirkan file'}
-                    <input
-                        type="file"
-                        className="hidden"
-                        disabled={mengunggah}
-                        onChange={(e) => void pilihFile(e.target.files?.[0] ?? null)}
-                    />
-                </label>
-                {galatUnggah && <span className="text-sm font-semibold text-[#b00020]">{galatUnggah}</span>}
-            </div>
+            {!ringkasan && (
+                <>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#d4dced] px-4 py-2 text-xs font-semibold transition hover:border-[#2f57ef] hover:text-[#2f57ef]">
+                            {mengunggah ? 'Mengunggah…' : fileName ? `Ganti file (${fileName})` : 'Lampirkan file'}
+                            <input
+                                type="file"
+                                className="hidden"
+                                disabled={mengunggah}
+                                onChange={(e) => void pilihFile(e.target.files?.[0] ?? null)}
+                            />
+                        </label>
+                        {galatUnggah && <span className="text-sm font-semibold text-[#b00020]">{galatUnggah}</span>}
+                    </div>
 
-            {form.errors.text && <p className="mt-2 text-sm font-semibold text-[#b00020]">{form.errors.text}</p>}
-            <Button className="mt-4" size="sm" disabled={form.processing || mengunggah} onClick={kirim}>
-                {form.processing ? 'Mengirim…' : sub ? 'Perbarui Jawaban Tugas' : 'Kirim Tugas'}
-            </Button>
+                    {form.errors.text && (
+                        <p className="mt-2 text-sm font-semibold text-[#b00020]">{form.errors.text}</p>
+                    )}
+                    {(!isMcq || tugas.questions.length === 0) && (
+                        <Button className="mt-4" size="sm" disabled={form.processing || mengunggah} onClick={kirim}>
+                            {form.processing ? 'Mengirim…' : sub ? 'Perbarui Jawaban Tugas' : 'Kirim Tugas'}
+                        </Button>
+                    )}
+                </>
+            )}
         </article>
     );
 }
@@ -726,6 +1044,265 @@ function BannerSertifikat({ courseId }: { courseId: number }) {
     );
 }
 
+// ---------------------------------------------------------------------------
+// Pemutar video: berkas (kontrol sendiri) + YouTube (LessonYoutube)
+// ---------------------------------------------------------------------------
+
+/** Antrean simpan posisi untuk satu materi lewat endpoint posisi yang ada. */
+function penyimpanPosisi(courseId: number, lectureId: number): PenyimpanPosisi {
+    return new PenyimpanPosisi((posisi, durasi, selesai) =>
+        jSon(`/api/enrollments/${courseId}/lectures/${lectureId}/position`, {
+            method: 'POST',
+            body: JSON.stringify({ position_sec: posisi, duration_sec: durasi, finished: selesai }),
+        }),
+    );
+}
+
+/**
+ * Pemutar video berkas dengan bilah kontrol sendiri (port Learn lama):
+ * kecepatan selalu 1×, lompatan waktu ditolak selama materi belum selesai,
+ * dan posisi disimpan lewat endpoint posisi yang sama (maks tiap 10 detik).
+ * Server tetap otoritatif — klien hanya melaporkan posisi yang wajar dan
+ * tidak pernah menandai materi selesai sendiri.
+ */
+function PemutarVideo({
+    courseId,
+    lecture,
+    positionAwal,
+    sudahSelesai,
+}: {
+    courseId: number;
+    lecture: DetailItem;
+    positionAwal: number;
+    sudahSelesai: boolean;
+}) {
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const wrapRef = useRef<HTMLDivElement | null>(null);
+    const watchRef = useRef(new VideoWatch());
+    const penyimpan = useMemo(() => penyimpanPosisi(courseId, lecture.id), [courseId, lecture.id]);
+    const [bermain, setBermain] = useState(false);
+    const [bisu, setBisu] = useState(false);
+    const [waktu, setWaktu] = useState(positionAwal);
+    const [durasi, setDurasi] = useState(lecture.duration_sec);
+    const [teksCC, setTeksCC] = useState(false);
+    const [layarPenuh, setLayarPenuh] = useState(false);
+    /** Sudah tuntas di server: boleh lewati waktu (paritas frontend lama). */
+    const bolehLewat = sudahSelesai;
+
+    useEffect(() => {
+        const ubah = () => setLayarPenuh(Boolean(document.fullscreenElement));
+        document.addEventListener('fullscreenchange', ubah);
+        return () => document.removeEventListener('fullscreenchange', ubah);
+    }, []);
+
+    const putarJeda = () => {
+        const v = videoRef.current;
+        if (!v) return;
+        if (v.paused) {
+            if (v.ended) {
+                watchRef.current = new VideoWatch();
+                penyimpan.reset();
+                v.currentTime = 0;
+                penyimpan.simpan(0, v.duration);
+            }
+            void v.play().catch(() => undefined);
+        } else {
+            v.pause();
+        }
+    };
+
+    const toggleBisu = () => {
+        const v = videoRef.current;
+        if (v) v.muted = !v.muted;
+        setBisu((b) => !b);
+    };
+
+    const toggleLayarPenuh = () => {
+        if (!document.fullscreenElement) {
+            void wrapRef.current?.requestFullscreen?.().catch(() => undefined);
+        } else {
+            void document.exitFullscreen?.().catch(() => undefined);
+        }
+    };
+
+    const rasio = durasi > 0 ? Math.min(100, Math.round((waktu / durasi) * 100)) : 0;
+
+    return (
+        <div ref={wrapRef} className="overflow-hidden rounded-xl border border-[#e6e3f1] bg-[#f5f7fa]">
+            <div className="relative bg-black">
+                <video
+                    ref={videoRef}
+                    src={lecture.video_url ?? undefined}
+                    playsInline
+                    disablePictureInPicture
+                    className="aspect-video max-h-[68vh] w-full bg-black"
+                    onPlay={() => {
+                        watchRef.current.playing();
+                        setBermain(true);
+                    }}
+                    onPause={() => setBermain(false)}
+                    onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        const mulai = positionAwal > 0 && positionAwal < el.duration - 2 ? Math.floor(positionAwal) : 0;
+                        watchRef.current = new VideoWatch();
+                        watchRef.current.position = mulai;
+                        penyimpan.reset(mulai > 0 ? mulai : -1);
+                        el.currentTime = mulai;
+                        el.defaultPlaybackRate = 1;
+                        el.playbackRate = 1;
+                        setWaktu(mulai);
+                        setDurasi(el.duration || 0);
+                        // Posisi 0 memulai jam tonton server; resume tidak mengulanginya.
+                        if (mulai === 0) penyimpan.simpan(0, el.duration);
+                    }}
+                    onRateChange={(e) => {
+                        // Paritas lama: pemutaran selalu kecepatan normal.
+                        if (e.currentTarget.playbackRate !== 1) e.currentTarget.playbackRate = 1;
+                    }}
+                    onSeeking={(e) => {
+                        const el = e.currentTarget;
+                        if (!bolehLewat && Math.abs(el.currentTime - watchRef.current.position) > 0.05) {
+                            el.currentTime = watchRef.current.position;
+                        }
+                    }}
+                    onTimeUpdate={(e) => {
+                        const el = e.currentTarget;
+                        if (el.seeking) return;
+                        const watch = watchRef.current;
+                        if (!bolehLewat && !watch.update(el.currentTime, !el.paused || el.ended)) {
+                            el.currentTime = watch.position;
+                            return;
+                        }
+                        setWaktu(el.currentTime);
+                        setDurasi(el.duration || 0);
+                        penyimpan.simpan(el.currentTime, el.duration);
+                    }}
+                    onEnded={(e) => {
+                        setBermain(false);
+                        const el = e.currentTarget;
+                        const watch = watchRef.current;
+                        if (bolehLewat || (watch.update(el.currentTime, true) && watch.finished(el.duration))) {
+                            penyimpan.simpan(el.currentTime, el.duration, true);
+                        } else {
+                            el.currentTime = watch.position;
+                        }
+                    }}
+                />
+                {!bermain && (
+                    <button
+                        type="button"
+                        aria-label="Putar materi"
+                        onClick={putarJeda}
+                        className="absolute top-1/2 left-1/2 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-[#192335] shadow-2xl transition hover:scale-105"
+                    >
+                        <Play className="ml-0.5 h-7 w-7 fill-current" />
+                    </button>
+                )}
+                {teksCC && (
+                    <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded bg-black/80 px-3 py-1 text-center text-xs text-white">
+                        {lecture.title} — Subtitle otomatis aktif
+                    </div>
+                )}
+            </div>
+
+            {/* Progres pemutaran dan kontrol tanpa percepatan atau lompat waktu. */}
+            <div className="px-3 pt-2 pb-2.5 sm:px-5">
+                {bolehLewat && (
+                    <input
+                        type="range"
+                        aria-label="Posisi video"
+                        min={0}
+                        max={durasi || 0}
+                        step={0.1}
+                        value={waktu}
+                        onChange={(e) => {
+                            if (videoRef.current) videoRef.current.currentTime = Number(e.target.value);
+                        }}
+                        className="mb-2 w-full"
+                    />
+                )}
+                <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-[#d4dced]">
+                    <div
+                        className="h-full rounded-full bg-[#2f57ef] transition-all"
+                        style={{ width: `${bolehLewat ? 100 : rasio}%` }}
+                    />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#33415c]">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <button
+                            type="button"
+                            aria-label={bermain ? 'Jeda video' : 'Putar video'}
+                            onClick={putarJeda}
+                            className="rounded p-1.5 hover:bg-[#e6e3f1]"
+                        >
+                            {bermain ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                        </button>
+                        <span className="text-[11px] text-[#556475]">
+                            {bolehLewat ? '1× · Video selesai, boleh lewati waktu' : '1× · Tonton sampai selesai'}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#556475]">
+                            {waktuVideo(waktu)} / {waktuVideo(durasi || lecture.duration_sec)}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            aria-label="Suara"
+                            onClick={toggleBisu}
+                            className="rounded p-1.5 hover:bg-[#e6e3f1]"
+                        >
+                            {bisu ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTeksCC((v) => !v)}
+                            className={
+                                teksCC
+                                    ? 'rounded bg-[#2f57ef] px-2 py-1 font-mono text-[11px] text-white transition'
+                                    : 'rounded px-2 py-1 font-mono text-[11px] text-[#556475] transition hover:bg-[#e6e3f1]'
+                            }
+                        >
+                            CC
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Layar penuh"
+                            onClick={toggleLayarPenuh}
+                            className="rounded p-1.5 hover:bg-[#e6e3f1]"
+                        >
+                            {layarPenuh ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** YouTube: LessonYoutube (iframe API) + simpan posisi lewat endpoint yang sama. */
+function PemutarYoutube({
+    courseId,
+    lecture,
+    sudahSelesai,
+}: {
+    courseId: number;
+    lecture: DetailItem;
+    sudahSelesai: boolean;
+}) {
+    const embed = toYoutubeEmbedUrl(lecture.video_key ?? lecture.video_url ?? '');
+    const penyimpan = useMemo(() => penyimpanPosisi(courseId, lecture.id), [courseId, lecture.id]);
+    if (!embed) return null;
+    return (
+        <LessonYoutube
+            url={embed}
+            title={lecture.title}
+            allowSeeking={sudahSelesai}
+            onProgress={(posisi, durasi) => penyimpan.simpan(posisi, durasi)}
+            onFinished={(posisi, durasi) => penyimpan.simpan(posisi, durasi, true)}
+        />
+    );
+}
+
 function Learn({
     course,
     curriculum,
@@ -753,29 +1330,6 @@ function Learn({
     const [menandai, setMenandai] = useState<number | null>(null);
     const selesaiSet = new Set(selesai);
     const [tabSidebar, setTabSidebar] = useState<'kurikulum' | 'catatan'>('kurikulum');
-    const youtube = lecture ? embedYoutube(lecture.video_key) : null;
-    const posisiTersimpan = useRef(0);
-
-    /**
-     * Simpan posisi tonton ke API (maks tiap 10 detik seperti frontend lama).
-     * Posisi 0 dikirim sekali saat mulai agar server mencatat waktu mulai;
-     * server sendiri yang menolak lompatan waktu atau kecepatan dipercepat.
-     */
-    const simpanPosisi = (video: HTMLVideoElement, selesai = false) => {
-        if (!lecture) return;
-        const posisi = selesai ? Math.ceil(video.currentTime) : Math.floor(video.currentTime);
-        if (!selesai && posisi === posisiTersimpan.current) return;
-        if (!selesai && posisi > 0 && posisi - posisiTersimpan.current < 10) return;
-        posisiTersimpan.current = posisi;
-        void jSon(`/api/enrollments/${course.id}/lectures/${lecture.id}/position`, {
-            method: 'POST',
-            body: JSON.stringify({
-                position_sec: posisi,
-                duration_sec: Math.floor(video.duration || 0),
-                finished: selesai,
-            }),
-        }).catch(() => undefined);
-    };
 
     const buka = (id: number) => {
         router.get(`/belajar/${course.id}`, { lecture: id }, { preserveScroll: true });
@@ -967,41 +1521,20 @@ function Learn({
 
                             <div className="mt-5">
                                 {lecture.lecture_type === 'video' &&
-                                    (youtube ? (
-                                        <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
-                                            <iframe
-                                                className="h-full w-full"
-                                                src={youtube}
-                                                title={lecture.title}
-                                                frameBorder={0}
-                                                allow="accelerometer; encrypted-media; picture-in-picture"
-                                                allowFullScreen
-                                            />
-                                        </div>
+                                    (toYoutubeEmbedUrl(lecture.video_key ?? lecture.video_url ?? '') ? (
+                                        <PemutarYoutube
+                                            key={lecture.id}
+                                            courseId={course.id}
+                                            lecture={lecture}
+                                            sudahSelesai={selesaiSet.has(lecture.id)}
+                                        />
                                     ) : lecture.video_url ? (
-                                        <video
-                                            controls
-                                            playsInline
-                                            className="aspect-video w-full rounded-xl bg-black"
-                                            src={lecture.video_url}
-                                            onLoadedMetadata={(e) => {
-                                                const video = e.currentTarget;
-                                                const mulai = positions[lecture.id] ?? 0;
-                                                posisiTersimpan.current = mulai;
-                                                if (mulai > 0 && mulai < video.duration - 2) {
-                                                    video.currentTime = mulai;
-                                                } else {
-                                                    simpanPosisi(video);
-                                                }
-                                            }}
-                                            onRateChange={(e) => {
-                                                // Paritas lama: pemutaran selalu kecepatan normal.
-                                                if (e.currentTarget.playbackRate !== 1) {
-                                                    e.currentTarget.playbackRate = 1;
-                                                }
-                                            }}
-                                            onTimeUpdate={(e) => simpanPosisi(e.currentTarget)}
-                                            onEnded={(e) => simpanPosisi(e.currentTarget, true)}
+                                        <PemutarVideo
+                                            key={lecture.id}
+                                            courseId={course.id}
+                                            lecture={lecture}
+                                            positionAwal={positions[lecture.id] ?? 0}
+                                            sudahSelesai={selesaiSet.has(lecture.id)}
                                         />
                                     ) : (
                                         <p className="text-sm text-[#556475]">Video belum tersedia.</p>
@@ -1090,7 +1623,13 @@ function Learn({
                         </div>
 
                         {lecture.quiz && (
-                            <BagianKuis key={lecture.id} courseId={course.id} lecture={lecture} quiz={lecture.quiz} />
+                            <BagianKuis
+                                key={lecture.id}
+                                courseId={course.id}
+                                lecture={lecture}
+                                quiz={lecture.quiz}
+                                onLanjut={berikutnya ? () => buka(berikutnya.id) : undefined}
+                            />
                         )}
 
                         <BagianCatatan
