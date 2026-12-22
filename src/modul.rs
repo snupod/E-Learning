@@ -146,6 +146,10 @@ pub const DAFTAR: &[Modul] = &[
                 id: "katalog_kurikulum",
                 nama: "Kurikulum: urutan, isi, dan kuis",
             },
+            Proses {
+                id: "katalog_kursus_daftar",
+                nama: "Daftar kursus publik: filter, urutan, dan paginasi",
+            },
         ],
     },
     Modul {
