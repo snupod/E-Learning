@@ -23,7 +23,10 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Beranda `/` (Public/Home) | katalog | Selesai | ganti redirect `/` jadi beranda aplikasi + hapus scaffold Welcome; CATATAN/2026-12-16-home.md |
 | Demo mode (reset data saat logout) | semua | Selesai | CATATAN/2026-12-21-demo.md; pola medical; CI hijau; deploy pipeline menunggu secret DEPLOY_SSH_KEY; akun demo tiap peran: CATATAN/2026-12-22-akun-per-role.md |
 | Paritas panel admin web (indeks `/admin`, nav, Kupon, Halaman) | semua | Selesai | `resources/js/pages/Admin/*`; `tests/guard_peran.rs`, `tests/katalog_web.rs`, `tests/pengaturan_web.rs`; CATATAN/2026-12-22-lanjutan-migrasi.md |
-| Paritas web lanjutan (posisi video Learn, NotificationCenter, nama mentor, sinkron pencarian) | semua | Berjalan | CATATAN/2026-12-22-lanjutan-migrasi.md; sisa: uji manual browser, toast notifikasi, YouTube |
+| Paritas web lanjutan (posisi video, notifikasi+toast, nama mentor, sinkron pencarian, UI kit, sidebar panel) | semua | Berjalan | CATATAN/2026-12-22-lanjutan-migrasi.md; sisa: uji manual browser, posisi YouTube |
+| Sertifikat end-to-end (render PDF, baris media, email, jadwal + command) | belajar/media | Selesai | commit `a1b8e64`; suite penuh worktree 428 lulus |
+| Tab transaksi siswa + unduh invoice | belajar/pembayaran | Selesai | commit `b6178db`; kontrak `PenyediaTransaksiPeserta` |
+| Kontrak `PencatatStatistikKursus` (counter tanpa race) | katalog/belajar/sosial | Selesai | commit `de21764`; `tests/kontrak_statistik.rs` |
 | Konversi data Mongo → MariaDB | semua | Belum | dry-run dulu |
 | Switch total (retire Node) | — | Belum | matikan lms-api/lms-web Node |
 

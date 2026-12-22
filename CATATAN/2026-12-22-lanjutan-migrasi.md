@@ -108,8 +108,12 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
     Public/Admin/Mentor/Pembayaran/Belajar selaras UI lama). Merge bersih;
     verifikasi pasca-merge: npm typecheck/lint hijau dan 18 test web Rust
     lulus (welcome, katalog, pembayaran, pengaturan, belajar, identitas).
-- Agen yang masih berjalan: layout panel pasca-login (`ui-panel`, worktree
-  terpisah dari `main` terbaru).
+  - `ui-panel` (commit `416c951`): port `DashboardSidebar`/`PanelHeader` lama +
+    `PanelLayout` untuk semua halaman pasca-login (Belajar, Mentor, Admin,
+    Profil), menu per peran di `lib/panel-nav.ts`, collapse tersimpan di
+    localStorage, nav horizontal lama dihapus dari halaman. Verifikasi:
+    typecheck/lint/build hijau dan 15 test web Rust lulus pasca-merge.
+- Agen yang masih berjalan: tidak ada.
 - Uji manual browser untuk simpan posisi video dan NotificationCenter belum
   dilakukan; toast notifikasi dan penyimpanan posisi YouTube belum diport.
 - Tabel TUGAS "Paritas web lanjutan" tetap `Berjalan` sampai uji manual itu.
