@@ -1,11 +1,16 @@
-//! Adaptor nyata kontrak [`Penyimpan`] memakai disk S3 framework (fitur `s3`).
+//! Adaptor nyata kontrak [`Penyimpan`]: S3 bila dikonfigurasi, selain itu
+//! disk bawaan aplikasi (`FILESYSTEM_DISK`, default `local`).
 //!
-//! Dua disk dibangun on-demand dari section config
+//! Bila `S3_BUCKET` terisi, dua disk S3 dibangun on-demand dari section config
 //! [`Penyimpanan`](crate::config::penyimpanan::Penyimpanan) (`S3_*`):
 //! - internal (`S3_ENDPOINT`): `head`/`exists`/`ambil` dari dalam server;
 //! - publik (`S3_PUBLIC_ENDPOINT`, jatuh ke endpoint internal bila kosong):
 //!   khusus menandatangani presign — URL presigned terikat host penandatangan,
 //!   jadi presign wajib memakai endpoint yang dibuka browser.
+//!
+//! Bila `S3_BUCKET` kosong, adaptor memakai disk bawaan framework sehingga
+//! aplikasi tetap berjalan (baca/tulis, URL sementara untuk unduhan) tanpa
+//! layanan objek; unggah langsung dari browser bergantung kemampuan disk itu.
 //!
 //! Kedua disk memakai bucket/region/kredensial yang sama dan path-style bila
 //! `S3_FORCE_PATH_STYLE=true` (MinIO lokal).
@@ -33,6 +38,11 @@ use crate::kernel::kontrak::penyimpan::{KepalaObjek, MasaDepan, Penyimpan, Tauta
 /// Teks section opsional yang sudah di-trim; kosong/hilang menjadi string kosong.
 fn teks(nilai: &Option<String>) -> String {
     nilai.as_deref().unwrap_or("").trim().to_owned()
+}
+
+/// S3 dipakai hanya bila bucket dikonfigurasi; selain itu disk bawaan.
+fn s3_terkonfigurasi(config: &Penyimpanan) -> bool {
+    !teks(&config.bucket).is_empty()
 }
 
 /// Satu disk S3 on-demand dari section config untuk endpoint yang diberikan.
@@ -63,12 +73,12 @@ fn buat_disk(config: &Penyimpanan, endpoint: &Option<String>) -> laravel::Result
 }
 
 /// Penyimpan S3/MinIO nyata: internal untuk baca server, publik untuk presign.
-pub struct PenyimpanS3 {
+pub struct PenyimpanBerkas {
     internal: Disk,
     publik: Disk,
 }
 
-impl Penyimpan for PenyimpanS3 {
+impl Penyimpan for PenyimpanBerkas {
     fn presign_upload<'a>(
         &'a self,
         key: &'a str,
@@ -149,16 +159,50 @@ impl Penyimpan for PenyimpanS3 {
     }
 }
 
-/// Daftarkan penyimpan S3 nyata sebagai kontrak `dyn Penyimpan` di container.
+/// Daftarkan penyimpan berkas sebagai kontrak `dyn Penyimpan` di container:
+/// S3 bila `S3_BUCKET` terisi, selain itu disk bawaan aplikasi.
 #[singleton(as = dyn Penyimpan)]
-async fn daftar_penyimpan_s3() -> laravel::Result<PenyimpanS3> {
+async fn daftar_penyimpan_berkas() -> laravel::Result<PenyimpanBerkas> {
     let config = laravel::config();
     let penyimpanan: &Penyimpanan = config.section();
+    if !s3_terkonfigurasi(penyimpanan) {
+        // Tanpa layanan objek: pakai disk bawaan (`FILESYSTEM_DISK`, default `local`).
+        return Ok(PenyimpanBerkas {
+            internal: laravel::storage::default_disk()?,
+            publik: laravel::storage::default_disk()?,
+        });
+    }
     let internal = buat_disk(penyimpanan, &penyimpanan.endpoint)?;
     let publik = if teks(&penyimpanan.public_endpoint).is_empty() {
         buat_disk(penyimpanan, &penyimpanan.endpoint)?
     } else {
         buat_disk(penyimpanan, &penyimpanan.public_endpoint)?
     };
-    Ok(PenyimpanS3 { internal, publik })
+    Ok(PenyimpanBerkas { internal, publik })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(bucket: Option<&str>) -> Penyimpanan {
+        Penyimpanan {
+            bucket: bucket.map(str::to_owned),
+            region: None,
+            endpoint: None,
+            public_endpoint: None,
+            force_path_style: false,
+            access_key: None,
+            secret_key: None,
+            upload_ttl_sec: None,
+            playback_ttl_sec: None,
+        }
+    }
+
+    #[test]
+    fn sukses_penyimpanan_s3_dipakai_hanya_bila_bucket_terisi() {
+        assert!(s3_terkonfigurasi(&config(Some("lms-media"))));
+        assert!(!s3_terkonfigurasi(&config(None)));
+        assert!(!s3_terkonfigurasi(&config(Some("   "))));
+    }
 }

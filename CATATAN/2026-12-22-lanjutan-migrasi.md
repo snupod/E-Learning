@@ -78,6 +78,11 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   (`pengaturan::actions::catat_audit`, fire-and-forget seperti payout), dan
   test `#[ignore]` reindex ES lokal diperluas untuk memeriksa baris
   `audit_logs`. Folder kosong `src/models/` dihapus.
+- **Batch 10 (desain penyimpanan):** kontrak `Penyimpan` tidak lagi wajib S3.
+  Bila `S3_BUCKET` terisi, adaptor memakai S3/MinIO seperti sebelumnya; bila
+  kosong, adaptor memakai disk bawaan framework (`FILESYSTEM_DISK`, default
+  `local`) sehingga aplikasi tetap berjalan tanpa layanan objek. Struktur
+  `PenyimpanS3` diganti nama menjadi `PenyimpanBerkas`.
 - **Verifikasi akhir:** seluruh `cargo test` hijau (42 suite, 0 gagal di log,
   dijalankan ulang setelah batch terakhir), `cargo clippy --all-targets -- -D
   warnings` bersih, `npm run check` hijau. Baris TUGAS "Paritas panel admin
