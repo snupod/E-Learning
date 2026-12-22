@@ -1,3 +1,4 @@
+use app::kernel::kontrak::pemeriksa_tugas_kursus::HitunganTugas;
 use app::modules::katalog::domain::{FaktaKelengkapan, FaktaKursus, FaktaLecture, JenisLecture, hitung_kelengkapan};
 
 fn fakta_penuh() -> FaktaKursus {
@@ -27,14 +28,17 @@ fn kurikulum_penuh() -> FaktaKelengkapan {
                 ..Default::default()
             },
         ],
-        ada_tugas_mcq_bermuat: false,
+        tugas: HitunganTugas {
+            esai: 1,
+            mcq_bermuat: 0,
+        },
     }
 }
 
 #[test]
 fn alur_katalog_kelengkapan() {
     let hasil = hitung_kelengkapan(&fakta_penuh(), &kurikulum_penuh());
-    assert_eq!(hasil.items.len(), 5);
+    assert_eq!(hasil.items.len(), 6);
     assert!(hasil.siap);
     assert!(hasil.items.iter().all(|i| i.selesai));
 }
@@ -43,10 +47,39 @@ fn alur_katalog_kelengkapan() {
 fn sukses_katalog_kelengkapan_tugas_mcq_menggantikan_kuis() {
     let mut kurikulum = kurikulum_penuh();
     kurikulum.lectures.retain(|l| l.jenis != JenisLecture::Quiz);
-    kurikulum.ada_tugas_mcq_bermuat = true;
+    kurikulum.tugas = HitunganTugas {
+        esai: 0,
+        mcq_bermuat: 2,
+    };
     let hasil = hitung_kelengkapan(&fakta_penuh(), &kurikulum);
     assert!(hasil.items.iter().find(|i| i.kunci == "quiz").unwrap().selesai);
+    assert!(hasil.items.iter().find(|i| i.kunci == "tugas").unwrap().selesai);
     assert!(hasil.siap);
+}
+
+#[test]
+fn sukses_katalog_kelengkapan_tugas_esai_saja() {
+    let mut kurikulum = kurikulum_penuh();
+    kurikulum.tugas = HitunganTugas {
+        esai: 1,
+        mcq_bermuat: 0,
+    };
+    let hasil = hitung_kelengkapan(&fakta_penuh(), &kurikulum);
+    assert!(hasil.items.iter().find(|i| i.kunci == "tugas").unwrap().selesai);
+}
+
+#[test]
+fn gagal_katalog_kelengkapan_mcq_tanpa_soal_tidak_dihitung() {
+    let mut kurikulum = kurikulum_penuh();
+    kurikulum.lectures.retain(|l| l.jenis != JenisLecture::Quiz);
+    kurikulum.tugas = HitunganTugas {
+        esai: 0,
+        mcq_bermuat: 0,
+    };
+    let hasil = hitung_kelengkapan(&fakta_penuh(), &kurikulum);
+    assert!(!hasil.items.iter().find(|i| i.kunci == "quiz").unwrap().selesai);
+    assert!(!hasil.items.iter().find(|i| i.kunci == "tugas").unwrap().selesai);
+    assert!(!hasil.siap);
 }
 
 #[test]

@@ -21,6 +21,7 @@ use super::models::{
 };
 use crate::events::KursusBerubah;
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::pemeriksa_tugas_kursus::{PemeriksaTugasKursus, PetaKurikulum};
 
 type Hasil<T> = Result<T, Galat>;
 
@@ -656,6 +657,16 @@ pub async fn duplikat_kursus(pelaku: &Pelaku, id: u64) -> Hasil<Course> {
         .map_err(sistem)?;
         salin_kuis_lecture(lecture.id, copy.id).await?;
     }
+    let mut section: Vec<(u64, u64)> = peta_section.into_iter().collect();
+    section.sort_unstable();
+    let mut sub_section: Vec<(u64, u64)> = peta_sub.into_iter().collect();
+    sub_section.sort_unstable();
+    let peta = PetaKurikulum { section, sub_section };
+    laravel::resolve::<dyn PemeriksaTugasKursus>()
+        .await
+        .map_err(sistem)?
+        .salin_tugas(id, baru_id, &peta)
+        .await?;
     kabari_kursus_berubah(salinan.id);
     Ok(salinan)
 }
@@ -801,11 +812,16 @@ pub async fn kelengkapan_kursus(id: u64, pelaku: &Pelaku) -> Hasil<Kelengkapan> 
         bahasa_terisi: BahasaKursus::dari_str(&course.language).is_some(),
         thumbnail_terisi: !course.thumbnail_key.is_empty(),
     };
-    // Tugas MCQ milik modul belajar: belum ada kontrak, jadi false.
+    // Tugas MCQ milik modul belajar dipasok lewat kontrak kernel.
+    let tugas = laravel::resolve::<dyn PemeriksaTugasKursus>()
+        .await
+        .map_err(sistem)?
+        .hitung_tugas(id)
+        .await?;
     let kurikulum = FaktaKelengkapan {
         jumlah_section,
         lectures: fakta_lectures,
-        ada_tugas_mcq_bermuat: false,
+        tugas,
     };
     Ok(hitung_kelengkapan(&fakta, &kurikulum))
 }

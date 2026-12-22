@@ -5,6 +5,7 @@ use laravel::session::StartSession;
 use laravel::{Application, inertia, model};
 
 use crate::adaptor::pemenuh_order_ai::PemenuhAiModul;
+use crate::adaptor::pemeriksa_tugas_kursus::TugasBelajar;
 use crate::adaptor::pencatat_statistik_kursus::StatistikKatalog;
 use crate::adaptor::pendaftar_media::PendaftarMediaModul;
 use crate::adaptor::pengirim_notifikasi::PengirimSosial;
@@ -12,6 +13,7 @@ use crate::adaptor::penyedia_transaksi::TransaksiPembayaran;
 use crate::adaptor::penyedia_ulasan::UlasanSosial;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::kernel::kontrak::pemenuh_order_ai::PemenuhOrderAi;
+use crate::kernel::kontrak::pemeriksa_tugas_kursus::PemeriksaTugasKursus;
 use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pendaftar_media::PendaftarMedia;
 use crate::kernel::kontrak::pengirim_notifikasi::PengirimNotifikasi;
@@ -61,6 +63,14 @@ async fn daftar_penyedia_transaksi_peserta() -> laravel::Result<TransaksiPembaya
 #[singleton(as = dyn PencatatStatistikKursus)]
 async fn daftar_pencatat_statistik_kursus() -> laravel::Result<StatistikKatalog> {
     Ok(StatistikKatalog)
+}
+
+/// Kontrak tugas kursus (`dyn PemeriksaTugasKursus`) dipasok adaptor ke modul
+/// belajar; pemakai (kelengkapan & duplikasi katalog) hanya mengenal kontrak
+/// kernelnya.
+#[singleton(as = dyn PemeriksaTugasKursus)]
+async fn daftar_pemeriksa_tugas_kursus() -> laravel::Result<TugasBelajar> {
+    Ok(TugasBelajar)
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");
