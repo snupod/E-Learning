@@ -74,6 +74,7 @@ const MENTOR: PanelNavItem[] = [
     { key: 'ulasan', label: 'Ulasan', href: '/mentor/ulasan', icon: Star, group: 'Interaksi' },
     { key: 'peserta', label: 'Peserta', href: '/mentor/peserta', icon: Users, group: 'Interaksi' },
     { key: 'kupon', label: 'Kupon', href: '/mentor/kupon', icon: Ticket, group: 'Monetisasi' },
+    { key: 'pendapatan', label: 'Pendapatan', href: '/mentor/pendapatan', icon: Wallet, group: 'Monetisasi' },
 ];
 
 const ADMIN: PanelNavItem[] = [

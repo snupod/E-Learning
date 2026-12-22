@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { cn } from '../lib/utils';
+import { cn, mediaSrc } from '../lib/utils';
 import type { PageProps } from '../types';
 import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
@@ -143,7 +143,7 @@ export function Header() {
                                 >
                                     {user.avatarUrl ? (
                                         <img
-                                            src={user.avatarUrl}
+                                            src={mediaSrc(user.avatarUrl)}
                                             alt={user.name}
                                             className="h-9 w-9 rounded-full border-2 border-[#d4dced] object-cover"
                                         />

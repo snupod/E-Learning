@@ -3,6 +3,7 @@ import { BookOpen, GraduationCap, LayoutDashboard, LogOut, UserRound } from 'luc
 import type { ReactNode } from 'react';
 
 import type { AuthUser } from '../types';
+import { mediaSrc } from '../lib/utils';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -29,7 +30,7 @@ export function UserMenuDropdown({ user, trigger }: { user: AuthUser; trigger: R
                     <div className="flex items-center gap-2.5 px-2 py-1.5 text-left text-sm">
                         {user.avatarUrl ? (
                             <img
-                                src={user.avatarUrl}
+                                src={mediaSrc(user.avatarUrl)}
                                 alt={user.name}
                                 className="h-8 w-8 rounded-full border border-[#d4dced] object-cover"
                             />

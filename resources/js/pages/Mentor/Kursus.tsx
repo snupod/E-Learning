@@ -1,10 +1,11 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Archive, ArchiveRestore } from 'lucide-react';
+import { Archive, ArchiveRestore, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { CurrencyInput } from '../../components/ui/currency-input';
+import { Dialog } from '../../components/ui/dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
@@ -69,15 +70,16 @@ const LANGUAGE_OPTIONS = [
 ];
 const STATUS_LABELS: Record<string, string> = {
     draft: 'Draf',
-    pending_review: 'Menunggu Review',
+    pending_review: 'Menunggu Peninjauan',
     published: 'Terbit',
     rejected: 'Ditolak',
-    archived: 'Diarsip',
+    archived: 'Arsip',
 };
 
 export default function Kursus({ courses, total, categories, filters }: KursusProps) {
     const [learningsText, setLearningsText] = useState('');
     const [reqsText, setReqsText] = useState('');
+    const [buatOpen, setBuatOpen] = useState(false);
     const form = useForm({
         title: '',
         category_id: categories[0]?.id ?? 0,
@@ -105,7 +107,7 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/mentor/courses');
+        form.post('/mentor/courses', { onSuccess: () => setBuatOpen(false) });
     };
 
     const duplikat = (c: KartuKursus) => {
@@ -142,24 +144,29 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                         {total} kursus
                     </p>
                 </div>
-                <Select
-                    aria-label="Filter status"
-                    variant="sm"
-                    className="w-48"
-                    value={filters.status ?? ''}
-                    onChange={(e) =>
-                        router.get('/mentor/kursus', e.target.value ? { status: e.target.value } : {}, {
-                            preserveState: true,
-                        })
-                    }
-                >
-                    <option value="">Semua status</option>
-                    {Object.entries(STATUS_LABELS).map(([v, l]) => (
-                        <option key={v} value={v}>
-                            {l}
-                        </option>
-                    ))}
-                </Select>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                        aria-label="Filter status"
+                        variant="sm"
+                        className="w-48"
+                        value={filters.status ?? ''}
+                        onChange={(e) =>
+                            router.get('/mentor/kursus', e.target.value ? { status: e.target.value } : {}, {
+                                preserveState: true,
+                            })
+                        }
+                    >
+                        <option value="">Semua status</option>
+                        {Object.entries(STATUS_LABELS).map(([v, l]) => (
+                            <option key={v} value={v}>
+                                {l}
+                            </option>
+                        ))}
+                    </Select>
+                    <Button type="button" className="text-xs" onClick={() => setBuatOpen(true)}>
+                        <Plus aria-hidden className="mr-1 inline size-3.5" /> Buat Kursus
+                    </Button>
+                </div>
             </div>
 
             <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
@@ -203,6 +210,11 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                                     <td className="px-4 py-3 font-mono text-xs">{c.studentsCount}</td>
                                     <td className="px-4 py-3">
                                         <div className="flex justify-end gap-2 whitespace-nowrap">
+                                            <Link href={`/belajar/${c.id}?preview=1`}>
+                                                <Button size="sm" variant="outline" className="text-xs">
+                                                    Pratinjau
+                                                </Button>
+                                            </Link>
                                             <Link href={`/mentor/courses/${c.id}`}>
                                                 <Button size="sm" variant="outline" className="text-xs">
                                                     Susun
@@ -268,113 +280,125 @@ export default function Kursus({ courses, total, categories, filters }: KursusPr
                 </table>
             </div>
 
-            <form
-                onSubmit={submit}
-                className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-8 shadow-sm"
+            <Dialog
+                open={buatOpen}
+                onClose={() => setBuatOpen(false)}
+                title="Susun kursus baru"
+                subtitle="Status awal: draf — setelah ditinjau diterbitkan"
+                lebar="max-w-3xl"
             >
-                <h2 className="text-2xl font-extrabold tracking-tight">Susun kursus baru</h2>
-                <p className="mt-1 mb-5 font-mono text-[11px] tracking-widest text-[#556475] uppercase">
-                    Status awal: draf — setelah ditinjau diterbitkan
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Judul" error={form.errors.title}>
-                        <Input value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
-                    </Field>
-                    <Field label="Kategori" error={form.errors.category_id}>
-                        <Select
-                            value={form.data.category_id}
-                            onChange={(e) => form.setData('category_id', Number(e.target.value))}
+                <form onSubmit={submit}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Judul" error={form.errors.title}>
+                            <Input value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
+                        </Field>
+                        <Field label="Kategori" error={form.errors.category_id}>
+                            <Select
+                                value={form.data.category_id}
+                                onChange={(e) => form.setData('category_id', Number(e.target.value))}
+                            >
+                                {categories.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        </Field>
+                        <Field label="Harga (0 gratis)" error={form.errors.price}>
+                            <CurrencyInput value={form.data.price} onChange={(value) => form.setData('price', value)} />
+                        </Field>
+                        <Field label="Tingkat kesulitan" error={form.errors.difficulty}>
+                            <Select
+                                value={form.data.difficulty}
+                                onChange={(e) => form.setData('difficulty', e.target.value)}
+                            >
+                                {DIFFICULTY_OPTIONS.map((d) => (
+                                    <option key={d.value} value={d.value}>
+                                        {d.label}
+                                    </option>
+                                ))}
+                            </Select>
+                        </Field>
+                        <Field label="Bahasa" error={form.errors.language}>
+                            <Select
+                                value={form.data.language}
+                                onChange={(e) => form.setData('language', e.target.value)}
+                            >
+                                {LANGUAGE_OPTIONS.map((l) => (
+                                    <option key={l.value} value={l.value}>
+                                        {l.label}
+                                    </option>
+                                ))}
+                            </Select>
+                        </Field>
+                        <Field label="Ringkasan (10–300 karakter)" error={form.errors.summary}>
+                            <Input
+                                value={form.data.summary}
+                                onChange={(e) => form.setData('summary', e.target.value)}
+                            />
+                        </Field>
+                        <Field
+                            label={`Deskripsi (min 100 karakter — ${form.data.description.trim().length}/100)`}
+                            error={form.errors.description}
+                            full
                         >
-                            {categories.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                    <Field label="Harga (0 gratis)" error={form.errors.price}>
-                        <CurrencyInput value={form.data.price} onChange={(value) => form.setData('price', value)} />
-                    </Field>
-                    <Field label="Tingkat kesulitan" error={form.errors.difficulty}>
-                        <Select
-                            value={form.data.difficulty}
-                            onChange={(e) => form.setData('difficulty', e.target.value)}
-                        >
-                            {DIFFICULTY_OPTIONS.map((d) => (
-                                <option key={d.value} value={d.value}>
-                                    {d.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                    <Field label="Bahasa" error={form.errors.language}>
-                        <Select value={form.data.language} onChange={(e) => form.setData('language', e.target.value)}>
-                            {LANGUAGE_OPTIONS.map((l) => (
-                                <option key={l.value} value={l.value}>
-                                    {l.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                    <Field label="Ringkasan (10–300 karakter)" error={form.errors.summary}>
-                        <Input value={form.data.summary} onChange={(e) => form.setData('summary', e.target.value)} />
-                    </Field>
-                    <Field
-                        label={`Deskripsi (min 100 karakter — ${form.data.description.trim().length}/100)`}
-                        error={form.errors.description}
-                        full
-                    >
-                        <Textarea
-                            rows={5}
-                            value={form.data.description}
-                            onChange={(e) => form.setData('description', e.target.value)}
-                            placeholder="Jelaskan materi, manfaat, dan target peserta kursus (minimal 100 karakter)."
-                        />
-                    </Field>
-                    <Field label="Yang dipelajari (1 poin per baris — maks 120 karakter/baris)">
-                        <Textarea
-                            rows={4}
-                            value={learningsText}
-                            onChange={(e) => setLearningsText(e.target.value)}
-                            placeholder={
-                                'Contoh:\nMemahami protokol keselamatan pasien\nMampu menerapkan komunikasi SBAR'
-                            }
-                        />
-                    </Field>
-                    <Field label="Prasyarat (1 poin per baris — maks 160 karakter/baris)">
-                        <Textarea
-                            rows={4}
-                            value={reqsText}
-                            onChange={(e) => setReqsText(e.target.value)}
-                            placeholder="Contoh: Tidak ada prasyarat khusus"
-                        />
-                    </Field>
-                    <Field label="Thumbnail (opsional)" error={form.errors.thumbnail_key}>
-                        <UnggahMedia
-                            label="Unggah thumbnail"
-                            accept="image/jpeg,image/png,image/webp"
-                            value={form.data.thumbnail_key}
-                            onChange={(value) => form.setData('thumbnail_key', value)}
-                            unggah={async (file) => selesaikanThumbnail(await unggahBerkas('thumbnail', file))}
-                            hint="JPG/PNG/WEBP · maks 5 MB"
-                        />
-                    </Field>
-                    <Field label="Video promo (opsional)" error={form.errors.promo_video_key}>
-                        <UnggahMedia
-                            label="Unggah video promo"
-                            accept="video/mp4,video/webm,video/quicktime"
-                            value={form.data.promo_video_key}
-                            onChange={(value) => form.setData('promo_video_key', value)}
-                            unggah={(file) => unggahBerkas('video', file)}
-                            hint="MP4/WEBM/MOV · maks 600 MB"
-                            pratinjau={false}
-                        />
-                    </Field>
-                </div>
-                <Button type="submit" disabled={form.processing} className="mt-5">
-                    {form.processing ? 'Menyimpan…' : 'Buat Draf'}
-                </Button>
-            </form>
+                            <Textarea
+                                rows={5}
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
+                                placeholder="Jelaskan materi, manfaat, dan target peserta kursus (minimal 100 karakter)."
+                            />
+                        </Field>
+                        <Field label="Yang dipelajari (1 poin per baris — maks 120 karakter/baris)">
+                            <Textarea
+                                rows={4}
+                                value={learningsText}
+                                onChange={(e) => setLearningsText(e.target.value)}
+                                placeholder={
+                                    'Contoh:\nMemahami protokol keselamatan pasien\nMampu menerapkan komunikasi SBAR'
+                                }
+                            />
+                        </Field>
+                        <Field label="Prasyarat (1 poin per baris — maks 160 karakter/baris)">
+                            <Textarea
+                                rows={4}
+                                value={reqsText}
+                                onChange={(e) => setReqsText(e.target.value)}
+                                placeholder="Contoh: Tidak ada prasyarat khusus"
+                            />
+                        </Field>
+                        <Field label="Thumbnail (opsional)" error={form.errors.thumbnail_key}>
+                            <UnggahMedia
+                                label="Unggah thumbnail"
+                                accept="image/jpeg,image/png,image/webp"
+                                value={form.data.thumbnail_key}
+                                onChange={(value) => form.setData('thumbnail_key', value)}
+                                unggah={async (file) => selesaikanThumbnail(await unggahBerkas('thumbnail', file))}
+                                hint="JPG/PNG/WEBP · maks 5 MB"
+                            />
+                        </Field>
+                        <Field label="Video promo (opsional)" error={form.errors.promo_video_key}>
+                            <UnggahMedia
+                                label="Unggah video promo"
+                                accept="video/mp4,video/webm,video/quicktime"
+                                value={form.data.promo_video_key}
+                                onChange={(value) => form.setData('promo_video_key', value)}
+                                unggah={(file) => unggahBerkas('video', file)}
+                                hint="MP4/WEBM/MOV · maks 600 MB"
+                                pratinjau={false}
+                            />
+                        </Field>
+                    </div>
+                    <div className="mt-5 flex justify-end gap-2">
+                        <Button type="button" variant="outline" onClick={() => setBuatOpen(false)}>
+                            Batal
+                        </Button>
+                        <Button type="submit" disabled={form.processing}>
+                            {form.processing ? 'Menyimpan…' : 'Buat Draf'}
+                        </Button>
+                    </div>
+                </form>
+            </Dialog>
         </main>
     );
 }

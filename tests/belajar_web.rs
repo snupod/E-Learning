@@ -9,7 +9,7 @@ use app::kernel::kontrak::penyedia_transaksi::{DaftarTransaksiPeserta, PenyediaT
 use app::kernel::kontrak::penyimpan::MasaDepan;
 use app::modules::belajar::models::{Certificate, Enrollment, LectureProgress};
 use app::modules::identitas::models::{Role, User};
-use app::modules::katalog::models::{Course, Lecture, Section};
+use app::modules::katalog::models::{Course, Lecture, Quiz, QuizQuestion, Section};
 use app::modules::pembayaran::domain::nomor_invoice;
 use app::modules::pembayaran::models::{Invoice, Payment};
 use laravel::db::Json;
@@ -371,6 +371,120 @@ async fn alur_learn_web_status_selesai_dan_tandai_selesai(app: Application) -> l
     )
     .await?;
     assert!(baris_video.is_none_or(|b| !b.completed));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_learn_web_ringkasan_kuis_percobaan_terakhir(app: Application) -> laravel::Result<()> {
+    let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
+    let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
+    let kursus = create!(Course {
+        title: "Kursus Ringkasan Kuis",
+        slug: format!("kursus-ringkasan-kuis-{}", mentor.id),
+        summary: "Ringkasan kursus ringkasan kuis",
+        description: "Deskripsi kursus ringkasan kuis halaman belajar.",
+        price: 0,
+        difficulty: "beginner",
+        language: "id",
+        learnings: Json(Vec::<String>::new()),
+        requirements: Json(Vec::<String>::new()),
+        status: "published",
+        mentor_id: mentor.id,
+        category_id: None,
+        ..
+    })
+    .await?;
+    let bab = create!(Section {
+        title: "Bab Kuis",
+        order: 0,
+        course_id: kursus.id,
+        ..
+    })
+    .await?;
+    let kuis_item = create!(Lecture {
+        title: "Kuis Ringkasan",
+        lecture_type: "quiz",
+        order: 0,
+        course_id: kursus.id,
+        section_id: bab.id,
+        sub_section_id: None,
+        ..
+    })
+    .await?;
+    let kuis = create!(Quiz {
+        pass_score: 70,
+        max_attempts: 3,
+        show_answers: true,
+        lecture_id: kuis_item.id,
+    })
+    .await?;
+    create!(QuizQuestion {
+        prompt: "Soal pertama?",
+        question_type: "mcq",
+        options: Some(Json(vec!["A".to_owned(), "B".to_owned()])),
+        answer_index: Some(1),
+        order: 0,
+        quiz_id: kuis.id,
+    })
+    .await?;
+    create!(QuizQuestion {
+        prompt: "Soal kedua?",
+        question_type: "mcq",
+        options: Some(Json(vec!["C".to_owned(), "D".to_owned()])),
+        answer_index: Some(0),
+        order: 1,
+        quiz_id: kuis.id,
+    })
+    .await?;
+    create!(Enrollment {
+        user_id: siswa.id,
+        course_id: kursus.id,
+        ..
+    })
+    .await?;
+
+    let alamat = format!("/belajar/{}", kursus.id);
+
+    // Percobaan pertama satu benar satu salah: ringkasan membawa skor percobaan
+    // terakhir, kunci per soal (show_answers), dan jawaban siswa tersimpan.
+    app.post(format!("/belajar/{}/lectures/{}/quiz-attempt", kursus.id, kuis_item.id))
+        .from(alamat.as_str())
+        .acting_as(&siswa)
+        .json(json!({ "answers": [0, 0] }))
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Belajar/Learn")
+        .equals("lecture.quiz.percobaan_terakhir.score", 50)
+        .equals("lecture.quiz.percobaan_terakhir.correct", 1)
+        .equals("lecture.quiz.percobaan_terakhir.total", 2)
+        .first("lecture.quiz.percobaan_terakhir.review", |r| {
+            r.equals("index", 0)
+                .equals("correct", false)
+                .equals("correct_index", 1)
+                .etc()
+        })
+        .satisfies(
+            "lecture.quiz.percobaan_terakhir.answers",
+            |jawaban: Vec<serde_json::Value>| jawaban == vec![json!(0), json!(0)],
+        );
+
+    // Percobaan kedua benar semua: skor terakhir dan status lulus ikut tampil.
+    app.post(format!("/belajar/{}/lectures/{}/quiz-attempt", kursus.id, kuis_item.id))
+        .from(alamat.as_str())
+        .acting_as(&siswa)
+        .json(json!({ "answers": [1, 0] }))
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Belajar/Learn")
+        .equals("lecture.quiz.passed", true)
+        .equals("lecture.quiz.percobaan_terakhir.score", 100)
+        .equals("lecture.quiz.percobaan_terakhir.correct", 2)
+        .equals("lecture.quiz.percobaan_terakhir.passed", true);
 
     Ok(())
 }

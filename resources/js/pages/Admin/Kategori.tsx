@@ -1,15 +1,18 @@
 import { router, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { Dialog } from '../../components/ui/dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import type { KategoriOpsi } from '../Mentor/Kursus';
 
 /**
  * Port TabCategories Admin lama ke props Inertia: daftar + buat/ubah/hapus
- * kategori (form inline per baris, bukan modal — tanpa komponen Dialog).
+ * kategori. Form tambah dan ubah tampil di modal, seperti `CreateCategoryModal`
+ * aplikasi lama; hapus tetap lewat ConfirmDialog.
  */
 
 interface KategoriProps {
@@ -17,52 +20,73 @@ interface KategoriProps {
 }
 
 export default function Kategori({ categories }: KategoriProps) {
+    const [buatOpen, setBuatOpen] = useState(false);
     const form = useForm({ name: '', description: '' });
+
+    const simpanBaru = () => {
+        form.post('/admin/kategori', {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                setBuatOpen(false);
+            },
+        });
+    };
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kategori</h1>
-
-            <form
-                className="mt-6 rounded-[12px] border border-[#e6e3f1] bg-white p-5 shadow-sm"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    form.post('/admin/kategori', { preserveScroll: true, onSuccess: () => form.reset() });
-                }}
-            >
-                <h2 className="font-extrabold">Tambah Kategori</h2>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <Label htmlFor="kat-name">Nama Kategori</Label>
-                        <Input
-                            id="kat-name"
-                            placeholder="Nama kategori baru..."
-                            value={form.data.name}
-                            onChange={(e) => form.setData('name', e.target.value)}
-                            minLength={2}
-                        />
-                        {form.data.name.trim().length > 0 && form.data.name.trim().length < 2 && (
-                            <p className="mt-2 text-xs text-rose-600">Nama kategori minimal 2 karakter.</p>
-                        )}
-                        {form.errors.name && <p className="mt-1 text-xs text-rose-600">{form.errors.name}</p>}
-                    </div>
-                    <div>
-                        <Label htmlFor="kat-desc">Deskripsi (opsional)</Label>
-                        <Input
-                            id="kat-desc"
-                            value={form.data.description}
-                            onChange={(e) => form.setData('description', e.target.value)}
-                        />
-                    </div>
-                </div>
-                <Button
-                    type="submit"
-                    className="mt-4 text-xs"
-                    disabled={form.data.name.trim().length < 2 || form.processing}
-                >
-                    {form.processing ? 'Menyimpan…' : '+ Tambah Kategori'}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kategori</h1>
+                <Button type="button" className="text-xs" onClick={() => setBuatOpen(true)}>
+                    <Plus aria-hidden className="mr-1 inline size-3.5" /> Tambah Kategori
                 </Button>
-            </form>
+            </div>
+
+            <Dialog open={buatOpen} onClose={() => setBuatOpen(false)} title="Tambah Kategori" subtitle="Kategori baru">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        simpanBaru();
+                    }}
+                >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <Label htmlFor="kat-name">Nama Kategori</Label>
+                            <Input
+                                id="kat-name"
+                                placeholder="Nama kategori baru..."
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                minLength={2}
+                            />
+                            {form.data.name.trim().length > 0 && form.data.name.trim().length < 2 && (
+                                <p className="mt-2 text-xs text-rose-600">Nama kategori minimal 2 karakter.</p>
+                            )}
+                            {form.errors.name && <p className="mt-1 text-xs text-rose-600">{form.errors.name}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="kat-desc">Deskripsi (opsional)</Label>
+                            <Input
+                                id="kat-desc"
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
+                            />
+                        </div>
+                    </div>
+                    <div className="mt-5 flex justify-end gap-2">
+                        <Button type="button" variant="outline" className="text-xs" onClick={() => setBuatOpen(false)}>
+                            Batal
+                        </Button>
+                        <Button
+                            type="submit"
+                            className="text-xs"
+                            disabled={form.data.name.trim().length < 2 || form.processing}
+                        >
+                            {form.processing ? 'Menyimpan…' : 'Simpan'}
+                        </Button>
+                    </div>
+                </form>
+            </Dialog>
 
             <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
                 <table className="w-full min-w-[520px] text-sm">
@@ -101,7 +125,7 @@ function KategoriRow({ kategori }: { kategori: KategoriOpsi }) {
                 <td className="px-4 py-3 font-mono text-xs text-[#556475]">{kategori.slug}</td>
                 <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" className="text-xs" onClick={() => setOpen((v) => !v)}>
+                        <Button size="sm" variant="outline" className="text-xs" onClick={() => setOpen(true)}>
                             Ubah
                         </Button>
                         <Button
@@ -124,38 +148,41 @@ function KategoriRow({ kategori }: { kategori: KategoriOpsi }) {
                     </div>
                 </td>
             </tr>
-            {open && (
-                <tr>
-                    <td colSpan={3} className="bg-[#ebeffa]/40 px-4 py-4">
-                        <form
-                            className="grid gap-3 sm:grid-cols-2"
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                form.patch(`/admin/kategori/${kategori.id}`, { preserveScroll: true });
-                            }}
-                        >
-                            <div>
-                                <Label>Nama</Label>
-                                <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
-                                {form.errors.name && <p className="mt-1 text-xs text-rose-600">{form.errors.name}</p>}
-                            </div>
-                            <div>
-                                <Label>Deskripsi</Label>
-                                <Textarea
-                                    rows={1}
-                                    value={form.data.description}
-                                    onChange={(e) => form.setData('description', e.target.value)}
-                                />
-                            </div>
-                            <div className="sm:col-span-2">
-                                <Button type="submit" size="sm" className="text-xs" disabled={form.processing}>
-                                    Simpan
-                                </Button>
-                            </div>
-                        </form>
-                    </td>
-                </tr>
-            )}
+            <Dialog open={open} onClose={() => setOpen(false)} title="Ubah Kategori" subtitle={kategori.slug}>
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        form.patch(`/admin/kategori/${kategori.id}`, {
+                            preserveScroll: true,
+                            onSuccess: () => setOpen(false),
+                        });
+                    }}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <Label>Nama</Label>
+                            <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+                            {form.errors.name && <p className="mt-1 text-xs text-rose-600">{form.errors.name}</p>}
+                        </div>
+                        <div>
+                            <Label>Deskripsi</Label>
+                            <Textarea
+                                rows={1}
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
+                            />
+                        </div>
+                    </div>
+                    <div className="mt-5 flex justify-end gap-2">
+                        <Button type="button" variant="outline" className="text-xs" onClick={() => setOpen(false)}>
+                            Batal
+                        </Button>
+                        <Button type="submit" className="text-xs" disabled={form.processing}>
+                            Simpan
+                        </Button>
+                    </div>
+                </form>
+            </Dialog>
         </>
     );
 }

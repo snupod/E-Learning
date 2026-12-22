@@ -3,6 +3,7 @@ import { BookOpen, Download, GraduationCap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
 
 interface KursusSaya {
@@ -47,17 +48,22 @@ interface SertifikatRingkas {
 type Tab = 'kursus' | 'transaksi' | 'sertifikat';
 
 async function unduhBerkas(url: string, nama: string): Promise<void> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objUrl;
-    a.download = nama;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 30_000);
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = nama;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 30_000);
+        toast.success('Unduhan dimulai.');
+    } catch {
+        toast.error('Gagal mengunduh berkas. Coba lagi.');
+    }
 }
 
 function TabChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
@@ -338,7 +344,9 @@ export default function BelajarSaya({
                                                 </td>
                                                 <td className="px-3 py-2.5 text-right align-middle">
                                                     <span className="font-mono text-[11px] text-[#556475]">
-                                                        {new Date(t.created_at).toLocaleString('id-ID')}
+                                                        {t.created_at
+                                                            ? new Date(t.created_at).toLocaleString('id-ID')
+                                                            : '—'}
                                                     </span>
                                                 </td>
                                                 <td className="px-3 py-2.5 align-middle">

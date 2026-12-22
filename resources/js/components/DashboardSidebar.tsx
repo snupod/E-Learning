@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 
 import type { PanelNavItem } from '../lib/panel-nav';
 import { togglePanelSidebar, usePanelSidebarCollapsed } from '../lib/panel-sidebar';
-import { cn } from '../lib/utils';
+import { cn, mediaSrc } from '../lib/utils';
 import type { AuthUser, PageProps } from '../types';
 import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
@@ -219,7 +219,7 @@ export function PanelHeader({ caption, activeLabel }: { caption: string; activeL
 function SidebarUserMenu({ user, collapsed }: { user: AuthUser; collapsed: boolean }) {
     const avatar = user.avatarUrl ? (
         <img
-            src={user.avatarUrl}
+            src={mediaSrc(user.avatarUrl)}
             alt={user.name}
             className="h-9 w-9 shrink-0 rounded-full border border-[#d4dced] object-cover"
         />

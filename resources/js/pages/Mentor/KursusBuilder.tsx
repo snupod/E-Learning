@@ -122,10 +122,10 @@ const LANGUAGE_OPTIONS = [
 ];
 const STATUS_LABELS: Record<string, string> = {
     draft: 'Draf',
-    pending_review: 'Menunggu Review',
+    pending_review: 'Menunggu Peninjauan',
     published: 'Terbit',
     rejected: 'Ditolak',
-    archived: 'Diarsip',
+    archived: 'Arsip',
 };
 
 /** Bagian halaman edit kursus, mengikuti tab UI lama + panel Kuis. */

@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { ConfirmHost } from '../components/ui/confirm-dialog';
+import { Toaster } from '../components/ui/toaster';
 import type { PageProps } from '../types';
 
 /**
@@ -20,6 +22,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     return (
         <div className="flex min-h-screen flex-col bg-[#f5f7fa] text-[#192335]">
             <Header />
+            <ConfirmHost />
+            <Toaster />
             <main className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-14">
                 <div className="w-full max-w-md">
                     {success && (

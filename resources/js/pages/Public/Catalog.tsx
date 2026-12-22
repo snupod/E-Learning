@@ -69,6 +69,7 @@ interface CatalogProps {
     facets: Facets;
     filters: Filters;
     categories: CategoryItem[];
+    galat: string | null;
 }
 
 const DIFFICULTY_OPTIONS = [
@@ -81,7 +82,7 @@ const LANGUAGE_OPTIONS = [
     { value: 'en', label: 'English' },
 ];
 
-export default function Catalog({ courses, total, page, limit, facets, filters, categories }: CatalogProps) {
+export default function Catalog({ courses, total, page, limit, facets, filters, categories, galat }: CatalogProps) {
     const [draftQ, setDraftQ] = useState(filters.q);
 
     // Seperti halaman lama: input draf ikut URL saat navigasi riwayat (back/forward).
@@ -193,7 +194,19 @@ export default function Catalog({ courses, total, page, limit, facets, filters, 
                     </div>
                 </div>
 
-                {courses.length > 0 ? (
+                {galat ? (
+                    <div role="alert" className="py-12 text-center">
+                        <p className="text-lg font-bold">{galat}</p>
+                        <p className="mt-1 text-sm text-[#556475]">Periksa koneksi lalu coba lagi.</p>
+                        <button
+                            type="button"
+                            onClick={() => router.reload()}
+                            className="mt-4 inline-flex h-10 items-center justify-center rounded-lg border border-[#d4dced] px-4 text-sm font-bold text-[#192335] transition hover:border-[#2f57ef] hover:text-[#2f57ef]"
+                        >
+                            Coba lagi
+                        </button>
+                    </div>
+                ) : courses.length > 0 ? (
                     <>
                         <div className="mb-5 font-mono text-[11px] tracking-[0.14em] text-[#556475]">{total} HASIL</div>
                         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">

@@ -1,9 +1,10 @@
-import { Ban, Trash2, UserRoundCheck } from 'lucide-react';
+import { Ban, Plus, Trash2, UserRoundCheck } from 'lucide-react';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { Dialog } from '../../components/ui/dialog';
 import { Input, Label } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { cn, formatRupiah, formatTanggal } from '../../lib/utils';
@@ -34,6 +35,7 @@ interface Props {
 
 export default function KuponAdmin({ coupons, total, courses, mentors }: Props) {
     const [applyAll, setApplyAll] = useState(true);
+    const [buatOpen, setBuatOpen] = useState(false);
     const form = useForm({
         code: '',
         mentor_id: '',
@@ -61,8 +63,15 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
 
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
-            <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kupon</h1>
-            <p className="mt-1 font-mono text-[11px] tracking-widest text-[#556475] uppercase">{total} kupon</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kupon</h1>
+                    <p className="mt-1 font-mono text-[11px] tracking-widest text-[#556475] uppercase">{total} kupon</p>
+                </div>
+                <Button type="button" className="text-xs" onClick={() => setBuatOpen(true)}>
+                    <Plus aria-hidden className="mr-1 inline size-3.5" /> Buat Kupon
+                </Button>
+            </div>
 
             <div className="mt-6 overflow-x-auto rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
                 <table className="w-full min-w-[980px] text-sm">
@@ -223,131 +232,152 @@ export default function KuponAdmin({ coupons, total, courses, mentors }: Props) 
                 </table>
             </div>
 
-            <form
-                className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-8 shadow-sm"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    form.post('/admin/kupon', { onSuccess: () => form.reset() });
-                }}
+            <Dialog
+                open={buatOpen}
+                onClose={() => setBuatOpen(false)}
+                title="Buat Kupon Baru"
+                subtitle="Diskon untuk kursus mentor"
+                lebar="max-w-2xl"
             >
-                <h2 className="text-xl font-extrabold tracking-tight">Buat Kupon Baru</h2>
-                <div className="mt-5 grid gap-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label htmlFor="k-code">Kode Kupon</Label>
-                            <Input
-                                id="k-code"
-                                placeholder="DISKON10"
-                                value={form.data.code}
-                                onChange={(e) => form.setData('code', e.target.value.toUpperCase())}
-                            />
-                            {form.errors.code && <p className="mt-1 text-xs text-rose-600">{form.errors.code}</p>}
-                        </div>
-                        <div>
-                            <Label htmlFor="k-mentor">Pemilik (mentor)</Label>
-                            <Select
-                                id="k-mentor"
-                                value={form.data.mentor_id}
-                                onChange={(e) => form.setData('mentor_id', e.target.value)}
-                            >
-                                <option value="">— milik saya (admin) —</option>
-                                {mentors.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name}
-                                    </option>
-                                ))}
-                            </Select>
-                            {form.errors.mentor_id && (
-                                <p className="mt-1 text-xs text-rose-600">{form.errors.mentor_id}</p>
-                            )}
-                        </div>
-                    </div>
-
-                    <div>
-                        <Label>Cakupan Kursus</Label>
-                        <label className="mt-1 mb-2 flex cursor-pointer items-center gap-2 rounded-lg border border-[#e6e3f1] bg-[#ebeffa]/40 px-3 py-2 text-sm font-medium">
-                            <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
-                            <span>Berlaku untuk semua kursus pemilik</span>
-                        </label>
-                        {!applyAll &&
-                            (courses.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-[#d4dced] px-3 py-3 font-mono text-xs text-[#556475]">
-                                    Belum ada kursus.
-                                </p>
-                            ) : (
-                                <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[#e6e3f1] p-3">
-                                    {courses.map((c) => (
-                                        <label key={c.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                                            <input
-                                                type="checkbox"
-                                                checked={form.data.course_ids.includes(c.id)}
-                                                onChange={(e) => toggleCourse(c.id, e.target.checked)}
-                                            />
-                                            <span className="min-w-0 truncate">{c.title}</span>
-                                            <span className="ml-auto font-mono text-[10px] text-[#556475]">
-                                                {c.status}
-                                            </span>
-                                        </label>
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        form.post('/admin/kupon', {
+                            onSuccess: () => {
+                                form.reset();
+                                setBuatOpen(false);
+                            },
+                        });
+                    }}
+                >
+                    <div className="grid gap-4">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <Label htmlFor="k-code">Kode Kupon</Label>
+                                <Input
+                                    id="k-code"
+                                    placeholder="DISKON10"
+                                    value={form.data.code}
+                                    onChange={(e) => form.setData('code', e.target.value.toUpperCase())}
+                                />
+                                {form.errors.code && <p className="mt-1 text-xs text-rose-600">{form.errors.code}</p>}
+                            </div>
+                            <div>
+                                <Label htmlFor="k-mentor">Pemilik (mentor)</Label>
+                                <Select
+                                    id="k-mentor"
+                                    value={form.data.mentor_id}
+                                    onChange={(e) => form.setData('mentor_id', e.target.value)}
+                                >
+                                    <option value="">— milik saya (admin) —</option>
+                                    {mentors.map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.name}
+                                        </option>
                                     ))}
-                                </div>
-                            ))}
-                    </div>
+                                </Select>
+                                {form.errors.mentor_id && (
+                                    <p className="mt-1 text-xs text-rose-600">{form.errors.mentor_id}</p>
+                                )}
+                            </div>
+                        </div>
 
-                    <div className="grid gap-3 sm:grid-cols-2">
                         <div>
-                            <Label htmlFor="k-type">Tipe Diskon</Label>
-                            <Select
-                                id="k-type"
-                                value={form.data.discount_type}
-                                onChange={(e) => form.setData('discount_type', e.target.value)}
-                            >
-                                <option value="percent">Persen (%)</option>
-                                <option value="fixed">Nominal (Rp)</option>
-                            </Select>
+                            <Label>Cakupan Kursus</Label>
+                            <label className="mt-1 mb-2 flex cursor-pointer items-center gap-2 rounded-lg border border-[#e6e3f1] bg-[#ebeffa]/40 px-3 py-2 text-sm font-medium">
+                                <input
+                                    type="checkbox"
+                                    checked={applyAll}
+                                    onChange={(e) => setApplyAll(e.target.checked)}
+                                />
+                                <span>Berlaku untuk semua kursus pemilik</span>
+                            </label>
+                            {!applyAll &&
+                                (courses.length === 0 ? (
+                                    <p className="rounded-lg border border-dashed border-[#d4dced] px-3 py-3 font-mono text-xs text-[#556475]">
+                                        Belum ada kursus.
+                                    </p>
+                                ) : (
+                                    <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[#e6e3f1] p-3">
+                                        {courses.map((c) => (
+                                            <label
+                                                key={c.id}
+                                                className="flex cursor-pointer items-center gap-2 text-sm"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={form.data.course_ids.includes(c.id)}
+                                                    onChange={(e) => toggleCourse(c.id, e.target.checked)}
+                                                />
+                                                <span className="min-w-0 truncate">{c.title}</span>
+                                                <span className="ml-auto font-mono text-[10px] text-[#556475]">
+                                                    {c.status}
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                ))}
                         </div>
-                        <div>
-                            <Label htmlFor="k-value">Nilai Diskon</Label>
-                            <Input
-                                id="k-value"
-                                type="number"
-                                min={1}
-                                value={form.data.discount_value}
-                                onChange={(e) => form.setData('discount_value', Number(e.target.value))}
-                            />
-                            {form.errors.discount_value && (
-                                <p className="mt-1 text-xs text-rose-600">{form.errors.discount_value}</p>
-                            )}
-                        </div>
-                    </div>
 
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label htmlFor="k-uses">Kuota (0 = ∞)</Label>
-                            <Input
-                                id="k-uses"
-                                type="number"
-                                min={0}
-                                value={form.data.max_uses}
-                                onChange={(e) => form.setData('max_uses', Number(e.target.value))}
-                            />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <Label htmlFor="k-type">Tipe Diskon</Label>
+                                <Select
+                                    id="k-type"
+                                    value={form.data.discount_type}
+                                    onChange={(e) => form.setData('discount_type', e.target.value)}
+                                >
+                                    <option value="percent">Persen (%)</option>
+                                    <option value="fixed">Nominal (Rp)</option>
+                                </Select>
+                            </div>
+                            <div>
+                                <Label htmlFor="k-value">Nilai Diskon</Label>
+                                <Input
+                                    id="k-value"
+                                    type="number"
+                                    min={1}
+                                    value={form.data.discount_value}
+                                    onChange={(e) => form.setData('discount_value', Number(e.target.value))}
+                                />
+                                {form.errors.discount_value && (
+                                    <p className="mt-1 text-xs text-rose-600">{form.errors.discount_value}</p>
+                                )}
+                            </div>
                         </div>
-                        <div>
-                            <Label htmlFor="k-until">Berlaku Sampai (opsional)</Label>
-                            <Input
-                                id="k-until"
-                                type="date"
-                                value={form.data.valid_until ?? ''}
-                                onChange={(e) => form.setData('valid_until', e.target.value || null)}
-                            />
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <Label htmlFor="k-uses">Kuota (0 = ∞)</Label>
+                                <Input
+                                    id="k-uses"
+                                    type="number"
+                                    min={0}
+                                    value={form.data.max_uses}
+                                    onChange={(e) => form.setData('max_uses', Number(e.target.value))}
+                                />
+                            </div>
+                            <div>
+                                <Label htmlFor="k-until">Berlaku Sampai (opsional)</Label>
+                                <Input
+                                    id="k-until"
+                                    type="date"
+                                    value={form.data.valid_until ?? ''}
+                                    onChange={(e) => form.setData('valid_until', e.target.value || null)}
+                                />
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div className="mt-5 flex items-center justify-end gap-2">
-                    <Button type="submit" disabled={form.data.code.trim().length < 3 || form.processing}>
-                        {form.processing ? 'Menyimpan…' : '+ Buat Kupon'}
-                    </Button>
-                </div>
-            </form>
+                    <div className="mt-5 flex items-center justify-end gap-2">
+                        <Button type="button" variant="outline" onClick={() => setBuatOpen(false)}>
+                            Batal
+                        </Button>
+                        <Button type="submit" disabled={form.data.code.trim().length < 3 || form.processing}>
+                            {form.processing ? 'Menyimpan…' : 'Buat Kupon'}
+                        </Button>
+                    </div>
+                </form>
+            </Dialog>
         </main>
     );
 }

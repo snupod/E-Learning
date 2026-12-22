@@ -86,3 +86,37 @@ async fn siswa_ditolak_di_halaman_admin_pengaturan(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn kontak_web_wajib_centang_setuju_dihubungi(app: Application) -> laravel::Result<()> {
+    let isian = [
+        ("name", "Budi Santoso"),
+        ("email", "budi@example.com"),
+        ("topic", "Pertanyaan Kursus"),
+        ("message", "Saya ingin bertanya tentang kursus yang tersedia."),
+    ];
+
+    // Tanpa centang setuju: validasi server menolak (bukan hanya atribut HTML).
+    app.post("/hubungi-kami")
+        .form(isian)
+        .await
+        .assert_redirect()
+        .assert_invalid(&["consent"]);
+
+    // Dengan centang: pesan tersimpan dan pengguna mendapat konfirmasi.
+    let mut lengkap = isian.to_vec();
+    lengkap.push(("consent", "on"));
+    app.post("/hubungi-kami")
+        .form(lengkap)
+        .await
+        .assert_redirect()
+        .assert_session_has(
+            "success",
+            "Pertanyaan Anda telah diterima. Tim kami akan segera menghubungi Anda.",
+        );
+
+    app.assert_database_has("contact_messages", json!({ "email": "budi@example.com" }))
+        .await;
+
+    Ok(())
+}

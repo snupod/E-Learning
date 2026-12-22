@@ -31,6 +31,11 @@ export default function Login() {
             >
                 Masuk dengan Google
             </a>
+            <div className="mb-4 flex items-center gap-3 text-xs text-[#556475]">
+                <span className="h-px flex-1 bg-[#e6e3f1]" />
+                atau gunakan email
+                <span className="h-px flex-1 bg-[#e6e3f1]" />
+            </div>
             <form onSubmit={submit} className="space-y-4">
                 <div>
                     <Label htmlFor="email">Email</Label>

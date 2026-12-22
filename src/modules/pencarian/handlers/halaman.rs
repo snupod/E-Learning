@@ -38,8 +38,30 @@ pub async fn index(penyimpan: Inject<dyn Penyimpan>, Query(saringan): Query<Sari
         },
         &*penyimpan,
     )
-    .await
-    .map_err(ke_galat_framework)?;
+    .await;
+
+    // Galat pencarian tidak boleh menjadi halaman 500: katalog tetap tampil
+    // dengan keadaan kosong + pesan galat inline dan tombol "Coba lagi".
+    let (hasil, galat) = match hasil {
+        Ok(h) => (h, None),
+        Err(_) => (
+            super::super::actions::HasilPencarian {
+                items: Vec::new(),
+                total: 0,
+                page: saringan.page.unwrap_or(super::super::domain::HALAMAN_AWAL).max(1),
+                limit: saringan
+                    .limit
+                    .unwrap_or(super::super::domain::BATAS_AWAL)
+                    .clamp(1, super::super::domain::BATAS_MAKS),
+                facets: super::super::actions::FasetHasil {
+                    kategori: Vec::new(),
+                    free: 0,
+                },
+                source: "sql",
+            },
+            Some("Katalog belum dapat dimuat.".to_owned()),
+        ),
+    };
 
     let kategori = katalog::daftar_kategori().await.map_err(ke_galat_framework)?;
     let kategoris: Vec<KategoriHalaman> = kategori
@@ -74,6 +96,7 @@ pub async fn index(penyimpan: Inject<dyn Penyimpan>, Query(saringan): Query<Sari
             facets => hasil.facets.clone(),
             filters,
             "categories" => kategoris,
+            galat,
         },
     ))
 }

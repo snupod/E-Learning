@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useForm, type ResolvedComponent } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
@@ -21,6 +21,26 @@ export default function AturUlangSandi({ email, challenge_id }: AturUlangSandiPr
         new_password_confirmation: '',
     });
     const resend = useForm({ email: email ?? '' });
+    // Jeda kirim ulang 30 detik seperti aplikasi lama (hitung mundur lokal).
+    const [resendIn, setResendIn] = useState(30);
+
+    useEffect(() => {
+        if (resendIn <= 0) return;
+        const timer = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+        return () => window.clearTimeout(timer);
+    }, [resendIn]);
+
+    // Setelah kirim ulang, server menerbitkan challenge baru lewat query;
+    // samakan isian form dengan prop terbaru agar kode berikutnya cocok.
+    useEffect(() => {
+        if (challenge_id) setData('challenge_id', challenge_id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [challenge_id]);
+
+    useEffect(() => {
+        resend.setData('email', data.email);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data.email]);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -147,8 +167,23 @@ export default function AturUlangSandi({ email, challenge_id }: AturUlangSandiPr
                             {errors.new_password_confirmation}
                         </p>
                     )}
+                    {data.new_password_confirmation.length > 0 &&
+                        data.new_password !== data.new_password_confirmation && (
+                            <p role="alert" className="mt-1 text-sm text-red-600">
+                                Konfirmasi belum sama dengan kata sandi baru.
+                            </p>
+                        )}
                 </div>
-                <Button type="submit" disabled={processing || data.code.length !== 6} className="w-full">
+                <Button
+                    type="submit"
+                    disabled={
+                        processing ||
+                        data.code.length !== 6 ||
+                        data.new_password.length < 8 ||
+                        data.new_password !== data.new_password_confirmation
+                    }
+                    className="w-full"
+                >
                     {processing ? 'Memproses…' : 'Simpan kata sandi'}
                 </Button>
             </form>
@@ -157,10 +192,12 @@ export default function AturUlangSandi({ email, challenge_id }: AturUlangSandiPr
                     type="button"
                     variant="outline"
                     className="w-full"
-                    disabled={resend.processing || !data.email}
-                    onClick={() => resend.post('/lupa-sandi', { preserveScroll: true })}
+                    disabled={resend.processing || !data.email || resendIn > 0}
+                    onClick={() =>
+                        resend.post('/lupa-sandi', { preserveScroll: true, onSuccess: () => setResendIn(30) })
+                    }
                 >
-                    Kirim ulang kode
+                    {resendIn > 0 ? `Kirim ulang dalam ${resendIn} detik` : 'Kirim ulang kode'}
                 </Button>
                 <Link href="/lupa-sandi" className="block text-sm text-[#2f57ef] underline">
                     Kembali / ganti email

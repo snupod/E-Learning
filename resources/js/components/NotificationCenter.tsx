@@ -58,6 +58,16 @@ async function jSon<T>(url: string, init?: RequestInit): Promise<T> {
 const streamListeners = new Set<(event: StreamEvent) => void>();
 let streamSource: EventSource | null = null;
 
+/** Id notifikasi yang toastnya sudah tampil, agar instance ganda tidak menduplikasi. */
+const toastSudahTampil = new Set<number>();
+
+/** Kabar perubahan antar-instance (badge & daftar ikut segar setelah baca/hapus). */
+const EVENT_BERUBAH = 'lms:notifikasi-berubah';
+
+function umumkanPerubahan(): void {
+    window.dispatchEvent(new Event(EVENT_BERUBAH));
+}
+
 function subscribeStream(onEvent: (event: StreamEvent) => void): () => void {
     streamListeners.add(onEvent);
     if (!streamSource) {
@@ -114,6 +124,8 @@ export function NotificationCenter() {
     const [unread, setUnread] = useState(0);
     const [items, setItems] = useState<Notifikasi[]>([]);
     const [memuat, setMemuat] = useState(false);
+    const [menandai, setMenandai] = useState(false);
+    const [menghapus, setMenghapus] = useState<number | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
 
     const muatDaftar = useCallback(async () => {
@@ -140,16 +152,31 @@ export function NotificationCenter() {
 
     useEffect(() => {
         void muatHitung();
+        // Cadangan saat SSE terlewat: segarkan hitungan tiap 60 detik.
+        const timer = window.setInterval(() => void muatHitung(), 60_000);
+        const segarkan = () => {
+            void muatHitung();
+            void muatDaftar();
+        };
+        window.addEventListener(EVENT_BERUBAH, segarkan);
         const unsubscribe = subscribeStream((event) => {
             if (event.type === 'notification') {
                 setUnread((c) => c + 1);
                 setItems((prev) => [event.item, ...prev.filter((n) => n.id !== event.item.id)]);
-                toast.info(event.item.body ? `${event.item.title}: ${event.item.body}` : event.item.title);
+                if (!toastSudahTampil.has(event.item.id)) {
+                    toastSudahTampil.add(event.item.id);
+                    window.setTimeout(() => toastSudahTampil.delete(event.item.id), 30_000);
+                    toast.info(event.item.body ? `${event.item.title}: ${event.item.body}` : event.item.title);
+                }
             } else if (event.type === 'read' || event.type === 'read_all' || event.type === 'deleted') {
                 void muatDaftar();
             }
         });
-        return unsubscribe;
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener(EVENT_BERUBAH, segarkan);
+            unsubscribe();
+        };
     }, [muatDaftar, muatHitung]);
 
     useEffect(() => {
@@ -180,6 +207,7 @@ export function NotificationCenter() {
                 await jSon(`/api/notifications/${n.id}/read`, { method: 'PATCH' });
                 setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
                 setUnread((c) => Math.max(0, c - 1));
+                umumkanPerubahan();
             } catch {
                 // Tetap buka tujuan meski penandaan gagal.
             }
@@ -190,22 +218,30 @@ export function NotificationCenter() {
     };
 
     const bacaSemua = async () => {
+        setMenandai(true);
         try {
             await jSon('/api/notifications/read-all', { method: 'POST' });
             setItems((prev) => prev.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })));
             setUnread(0);
+            umumkanPerubahan();
         } catch {
             // Abaikan; pengguna bisa mencoba lagi.
+        } finally {
+            setMenandai(false);
         }
     };
 
     const hapus = async (n: Notifikasi) => {
+        setMenghapus(n.id);
         try {
             await jSon(`/api/notifications/${n.id}`, { method: 'DELETE' });
             setItems((prev) => prev.filter((x) => x.id !== n.id));
             if (!n.read_at) setUnread((c) => Math.max(0, c - 1));
+            umumkanPerubahan();
         } catch {
             // Abaikan; daftar tetap.
+        } finally {
+            setMenghapus(null);
         }
     };
 
@@ -238,7 +274,7 @@ export function NotificationCenter() {
                         <button
                             type="button"
                             onClick={() => void bacaSemua()}
-                            disabled={unread === 0}
+                            disabled={unread === 0 || menandai}
                             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10px] font-bold tracking-wider text-[#2f57ef] uppercase transition hover:bg-[#ebeffa] disabled:opacity-40"
                             title="Tandai semua dibaca"
                         >
@@ -292,11 +328,12 @@ export function NotificationCenter() {
                                                     type="button"
                                                     aria-label="Hapus notifikasi"
                                                     title="Hapus notifikasi"
+                                                    disabled={menghapus === n.id}
                                                     onClick={(event) => {
                                                         event.stopPropagation();
                                                         void hapus(n);
                                                     }}
-                                                    className="grid h-6 w-6 place-items-center rounded text-rose-500 transition hover:bg-rose-500/10"
+                                                    className="grid h-6 w-6 place-items-center rounded text-rose-500 transition hover:bg-rose-500/10 disabled:opacity-40"
                                                 >
                                                     <Trash2 size={13} aria-hidden />
                                                 </button>

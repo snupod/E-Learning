@@ -3,6 +3,7 @@ import { router, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
+import { mediaSrc } from '../../lib/utils';
 
 interface Profil {
     id: number;
@@ -20,11 +21,6 @@ interface Profil {
 const textareaClass =
     'min-w-0 w-full rounded-lg border border-[#d4dced] bg-white p-3.5 text-base transition outline-none placeholder:text-[#556475] hover:border-[#2f57ef] focus:border-[#2f57ef] focus:ring-2 focus:ring-[#2f57ef]/40 sm:text-[15px]';
 
-/** URL tampil avatar: URL http apa adanya, selain itu key media via raw publik. */
-function srcAvatar(avatarUrl: string): string {
-    return avatarUrl.startsWith('http') ? avatarUrl : `/api/media/raw/${avatarUrl}`;
-}
-
 /**
  * Port ProfilForms lama (apps/web): edit profil + ganti sandi.
  * Avatar mempertahankan alur lama — presign JSON media → PUT file → PATCH /profil.
@@ -35,6 +31,10 @@ export default function ProfilSaya({ profil }: { profil: Profil }) {
     const [uploading, setUploading] = useState(false);
     const [avatarError, setAvatarError] = useState('');
     const noCurrent = !profil.hasUserPassword;
+    const bisaGanti =
+        (noCurrent || password.data.current_password.length > 0) &&
+        password.data.new_password.length >= 8 &&
+        password.data.new_password === password.data.new_password_confirmation;
 
     const submitProfile = (event: FormEvent) => {
         event.preventDefault();
@@ -88,7 +88,7 @@ export default function ProfilSaya({ profil }: { profil: Profil }) {
                 <div className="mb-6 flex items-center gap-4">
                     {profil.avatarUrl ? (
                         <img
-                            src={srcAvatar(profil.avatarUrl)}
+                            src={mediaSrc(profil.avatarUrl)}
                             alt={profil.name}
                             className="h-16 w-16 rounded-full border-2 border-[#d4dced] object-cover"
                         />
@@ -228,7 +228,7 @@ export default function ProfilSaya({ profil }: { profil: Profil }) {
                             </p>
                         )}
                     <div className="flex flex-wrap items-center gap-3">
-                        <Button type="submit" disabled={password.processing}>
+                        <Button type="submit" disabled={password.processing || !bisaGanti}>
                             {password.processing ? 'Menyimpan…' : 'Ganti Password'}
                         </Button>
                     </div>

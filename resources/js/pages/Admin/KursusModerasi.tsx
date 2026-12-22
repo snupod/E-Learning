@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Stamp, statusTone } from '../../components/ui/stamp';
 import { Textarea } from '../../components/ui/textarea';
@@ -24,11 +25,11 @@ interface ModerasiProps {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-    pending_review: 'Menunggu Review',
+    pending_review: 'Menunggu Peninjauan',
     published: 'Terbit',
     rejected: 'Ditolak',
     draft: 'Draf',
-    archived: 'Diarsip',
+    archived: 'Arsip',
 };
 
 export default function KursusModerasi({ courses, filters }: ModerasiProps) {
@@ -37,6 +38,7 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
     const [noteFor, setNoteFor] = useState<KartuKursus | null>(null);
     const [note, setNote] = useState('');
     const [noteStep, setNoteStep] = useState<1 | 2>(1);
+    const [cari, setCari] = useState(filters.q);
 
     const closeNote = () => {
         setNoteFor(null);
@@ -59,22 +61,50 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
         <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-extrabold tracking-tight">Antrean Kursus</h1>
-                <Select
-                    aria-label="Filter status kursus"
-                    variant="sm"
-                    className="w-52"
-                    value={filters.status ?? ''}
-                    onChange={(e) =>
-                        router.get('/admin/kursus', e.target.value ? { status: e.target.value } : {}, {
-                            preserveState: true,
-                        })
-                    }
-                >
-                    <option value="">Semua Status</option>
-                    <option value="pending_review">Menunggu Peninjauan</option>
-                    <option value="published">Terbit</option>
-                    <option value="rejected">Ditolak</option>
-                </Select>
+                <div className="flex flex-wrap items-center gap-2">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            router.get(
+                                '/admin/kursus',
+                                {
+                                    ...(filters.status ? { status: filters.status } : {}),
+                                    ...(cari.trim() ? { q: cari.trim() } : {}),
+                                },
+                                { preserveState: true },
+                            );
+                        }}
+                    >
+                        <Input
+                            aria-label="Cari kursus"
+                            value={cari}
+                            onChange={(e) => setCari(e.target.value)}
+                            placeholder="Cari judul/mentor… (enter)"
+                            className="h-9 w-60"
+                        />
+                    </form>
+                    <Select
+                        aria-label="Filter status kursus"
+                        variant="sm"
+                        className="w-52"
+                        value={filters.status ?? ''}
+                        onChange={(e) =>
+                            router.get(
+                                '/admin/kursus',
+                                {
+                                    ...(e.target.value ? { status: e.target.value } : {}),
+                                    ...(cari.trim() ? { q: cari.trim() } : {}),
+                                },
+                                { preserveState: true },
+                            )
+                        }
+                    >
+                        <option value="">Semua Status</option>
+                        <option value="pending_review">Menunggu Peninjauan</option>
+                        <option value="published">Terbit</option>
+                        <option value="rejected">Ditolak</option>
+                    </Select>
+                </div>
             </div>
 
             {noteFor && (
@@ -192,7 +222,7 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
                                     </td>
                                     <td className="px-4 py-3">
                                         <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                                            <Link href={`/courses/${c.slug}`}>
+                                            <Link href={`/belajar/${c.id}?preview=1`}>
                                                 <Button variant="outline" size="sm" className="text-xs">
                                                     Pratinjau
                                                 </Button>

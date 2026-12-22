@@ -161,6 +161,11 @@ export default function Contact() {
                                 </Link>
                             </span>
                         </label>
+                        {errors.consent && (
+                            <p role="alert" className="text-sm text-red-600">
+                                {errors.consent}
+                            </p>
+                        )}
                         <div className="flex flex-wrap items-center gap-3">
                             <Button type="submit" disabled={processing}>
                                 {processing ? 'Mengirim…' : 'Kirim Pertanyaan →'}

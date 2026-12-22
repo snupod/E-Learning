@@ -842,6 +842,7 @@ pub struct QuizTampilan {
     pub best_score: Option<i64>,
     pub pending_review: bool,
     pub essay_count: i64,
+    pub percobaan_terakhir: Option<PercobaanRingkas>,
 }
 
 #[derive(Clone, Debug)]
@@ -894,6 +895,13 @@ pub async fn tampilan_item(pelaku: &Pelaku, course_id: u64, lecture_id: u64) -> 
             .await
             .map_err(sistem)?
             .map(|a| a.score);
+        let percobaan_terakhir = QuizAttempt::query()
+            .filter(QuizAttempt::lecture_id.eq(lecture_id) & QuizAttempt::user_id.eq(pelaku.user_id))
+            .order_by(QuizAttempt::id.desc())
+            .first()
+            .await
+            .map_err(sistem)?
+            .map(|a| ringkas_percobaan(&a, &daftar_soal, quiz.show_answers));
         let essay_count = daftar_soal.iter().filter(|s| s.question_type == "essay").count() as i64;
         quiz_tampilan = Some(QuizTampilan {
             attempts_left: sisa_percobaan(quiz.max_attempts, used),
@@ -904,6 +912,7 @@ pub async fn tampilan_item(pelaku: &Pelaku, course_id: u64, lecture_id: u64) -> 
             best_score,
             pending_review,
             essay_count,
+            percobaan_terakhir,
         });
     }
     Ok(TampilanItem {
@@ -918,6 +927,63 @@ pub struct ReviewSoal {
     pub index: i64,
     pub correct: bool,
     pub correct_index: Option<i64>,
+}
+
+/// Ringkasan satu percobaan kuis tersimpan untuk halaman belajar: skor
+/// percobaan terakhir, kunci per soal (bila `show_answers`), dan jawaban siswa
+/// selaras indeks soal agar pratinjau bisa ditampilkan ulang setelah redirect.
+#[derive(Clone, Debug)]
+pub struct PercobaanRingkas {
+    pub score: i64,
+    pub passed: bool,
+    pub correct: i64,
+    pub total: i64,
+    pub status: String,
+    pub review: Vec<ReviewSoal>,
+    pub answers: Vec<serde_json::Value>,
+}
+
+fn ringkas_percobaan(attempt: &QuizAttempt, daftar_soal: &[QuizQuestion], show_answers: bool) -> PercobaanRingkas {
+    let mut esai_ke = 0usize;
+    let mut benar = 0i64;
+    let mut review = Vec::new();
+    let mut answers = Vec::with_capacity(daftar_soal.len());
+    for (i, soal) in daftar_soal.iter().enumerate() {
+        let pilihan = attempt.answers.0.get(i).copied().unwrap_or(-1);
+        if JenisSoalKuis::dari(&soal.question_type) == JenisSoalKuis::Essay {
+            let teks = attempt.essay_answers.0.get(esai_ke).cloned().unwrap_or_default();
+            esai_ke += 1;
+            answers.push(if teks.is_empty() {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!(teks)
+            });
+            continue;
+        }
+        let cocok = pilihan >= 0 && Some(pilihan) == soal.answer_index;
+        if cocok {
+            benar += 1;
+        }
+        review.push(ReviewSoal {
+            index: i as i64,
+            correct: cocok,
+            correct_index: if show_answers { soal.answer_index } else { None },
+        });
+        answers.push(if pilihan >= 0 {
+            serde_json::json!(pilihan)
+        } else {
+            serde_json::Value::Null
+        });
+    }
+    PercobaanRingkas {
+        score: attempt.score,
+        passed: attempt.passed,
+        correct: benar,
+        total: daftar_soal.len() as i64,
+        status: attempt.status.clone(),
+        review,
+        answers,
+    }
 }
 
 #[derive(Clone, Debug)]

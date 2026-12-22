@@ -1,8 +1,10 @@
 import { useForm } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { Button } from '../../components/ui/button';
 import { Input, Label } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
+import { cn } from '../../lib/utils';
 
 /**
  * Port TabPages Admin lama: sunting halaman situs statis (privasi, ketentuan,
@@ -26,22 +28,22 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
     const form = useForm({ title: halaman.title, content: halaman.content });
 
     return (
-        <details className="rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
-            <summary className="flex cursor-pointer flex-wrap items-baseline gap-2 px-5 py-4">
+        <div className="rounded-[12px] border border-[#e6e3f1] bg-white shadow-sm">
+            <div className="flex flex-wrap items-baseline gap-2 border-b border-[#e6e3f1] px-5 py-4">
                 <span className="font-bold text-[#192335]">{halaman.title}</span>
                 <span className="font-mono text-xs text-[#556475]">/{halaman.slug}</span>
-                {halaman.updated_at && (
-                    <span className="ml-auto font-mono text-[10px] tracking-widest text-[#556475] uppercase">
-                        Diperbarui: {new Date(halaman.updated_at).toLocaleString('id-ID')}
-                    </span>
-                )}
-            </summary>
+                <span className="ml-auto font-mono text-[10px] tracking-widest text-[#556475] uppercase">
+                    {halaman.updated_at
+                        ? `Diperbarui: ${new Date(halaman.updated_at).toLocaleString('id-ID')}`
+                        : 'Belum disimpan'}
+                </span>
+            </div>
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
                     form.patch(`/admin/halaman/${halaman.slug}`, { preserveScroll: true });
                 }}
-                className="grid gap-4 border-t border-[#e6e3f1] px-5 py-4"
+                className="grid gap-4 px-5 py-4"
             >
                 <div>
                     <Label htmlFor={`judul-${halaman.slug}`}>Judul</Label>
@@ -94,22 +96,39 @@ function FormHalaman({ halaman }: { halaman: HalamanDto }) {
                     {form.recentlySuccessful && <span className="text-sm text-green-700">Tersimpan.</span>}
                 </div>
             </form>
-        </details>
+        </div>
     );
 }
 
 export default function Halaman({ halaman }: Props) {
+    const [aktif, setAktif] = useState(halaman[0]?.slug ?? '');
+    const current = halaman.find((h) => h.slug === aktif) ?? halaman[0];
+
     return (
         <main className="mx-auto w-full max-w-5xl px-4 py-8 xl:px-6">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Halaman Situs</h1>
             <p className="mt-1 text-sm text-[#556475]">
                 Konten halaman statis publik (privasi, ketentuan, dan slug resmi lainnya).
             </p>
-            <div className="mt-6 grid gap-3">
+            {/* Tab per halaman seperti UI lama; satu editor untuk halaman aktif. */}
+            <div className="mt-6 flex gap-2 overflow-x-auto pb-1">
                 {halaman.map((h) => (
-                    <FormHalaman key={h.slug} halaman={h} />
+                    <button
+                        key={h.slug}
+                        type="button"
+                        onClick={() => setAktif(h.slug)}
+                        className={cn(
+                            'shrink-0 rounded-lg border px-3.5 py-2 text-xs font-bold transition',
+                            current?.slug === h.slug
+                                ? 'border-[#2f57ef] bg-[#2f57ef]/10 text-[#2f57ef]'
+                                : 'border-[#d4dced] bg-white text-[#556475] hover:border-[#2f57ef] hover:text-[#2f57ef]',
+                        )}
+                    >
+                        {h.title}
+                    </button>
                 ))}
             </div>
+            <div className="mt-4">{current && <FormHalaman key={current.slug} halaman={current} />}</div>
         </main>
     );
 }

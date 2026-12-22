@@ -1,7 +1,9 @@
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { GraduationCap } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { Button } from '../../components/ui/button';
+import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
 
 interface Sertifikat {
@@ -20,17 +22,22 @@ interface KursusSelesai {
 }
 
 async function unduhPdf(url: string, code: string): Promise<void> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objUrl;
-    a.download = `sertifikat-${code}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 30_000);
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = `sertifikat-${code}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 30_000);
+        toast.success('Sertifikat diunduh.');
+    } catch {
+        toast.error('Gagal mengunduh sertifikat. Coba lagi.');
+    }
 }
 
 function TombolTerbit({ kursus }: { kursus: KursusSelesai }) {
@@ -55,18 +62,29 @@ export default function SertifikatSaya({
     sertifikat: Sertifikat[];
     kursus_selesai: KursusSelesai[];
 }) {
+    // Sertifikat dirender lewat antrean: segarkan berkala selama masih diproses
+    // (paritas tab sertifikat aplikasi lama yang memantau tiap 2 detik).
+    useEffect(() => {
+        if (!sertifikat.some((c) => c.status === 'processing')) return;
+        const timer = window.setInterval(() => router.reload({ only: ['sertifikat'] }), 2000);
+        return () => window.clearInterval(timer);
+    }, [sertifikat]);
+
+    // Kursus yang sertifikatnya sudah terbit tidak ditawarkan lagi.
+    const belumTerbit = kursus_selesai.filter((k) => !sertifikat.some((c) => c.course_id === k.course_id));
+
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">
             <h1 className="text-3xl font-extrabold tracking-tight">Sertifikat Saya</h1>
 
-            {kursus_selesai.length > 0 && (
+            {belumTerbit.length > 0 && (
                 <section className="mt-8 rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
                     <h2 className="text-base font-extrabold">Kursus selesai — belum terbit?</h2>
                     <p className="mt-1 text-sm text-[#556475]">
                         Sertifikat dirender melalui antrean; unduhan muncul begitu statusnya siap.
                     </p>
                     <div className="mt-4 flex flex-wrap gap-2">
-                        {kursus_selesai.map((k) => (
+                        {belumTerbit.map((k) => (
                             <TombolTerbit key={k.course_id} kursus={k} />
                         ))}
                     </div>

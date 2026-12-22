@@ -58,6 +58,12 @@ export function formatDuration(sec: number): string {
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+/** URL tampil media: URL http apa adanya, selain itu key media lewat raw publik. */
+export function mediaSrc(key: string | null | undefined): string {
+    if (!key) return '';
+    return key.startsWith('http') ? key : `/api/media/raw/${key}`;
+}
+
 /** Port `slugifyClient` dari AdminArticleEditor lama (persis algoritme yang sama). */
 export function slugify(value: string): string {
     return value

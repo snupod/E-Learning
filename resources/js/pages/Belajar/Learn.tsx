@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { FlashcardDeck, type FlashcardQuestion } from '../../components/FlashcardDeck';
+import { FlashcardDeck, type FlashcardQuestion, type FlashcardReviewItem } from '../../components/FlashcardDeck';
 import { LessonYoutube } from '../../components/LessonYoutube';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
@@ -111,6 +111,24 @@ interface Kuis {
     essay_count: number;
     show_answers: boolean;
     questions: { prompt: string; question_type: string; options: string[] | null }[];
+    percobaan_terakhir: PercobaanTerakhir | null;
+}
+
+interface ReviewPercobaan {
+    index: number;
+    correct: boolean;
+    correct_index: number | null;
+}
+
+/** Percobaan kuis terakhir tersimpan: skor + kunci per soal untuk pratinjau ulang. */
+interface PercobaanTerakhir {
+    score: number;
+    passed: boolean;
+    correct: number;
+    total: number;
+    status: string;
+    review: ReviewPercobaan[];
+    answers: (number | string | null)[];
 }
 
 interface DetailItem {
@@ -421,6 +439,17 @@ function BagianKuis({
     });
     const adaJawaban = jawaban.some((a) => (typeof a === 'string' ? a.trim().length > 0 : a !== -1));
     const ringkasan = quiz.passed || quiz.pending_review || habis || setelahKirim;
+    // Pratinjau memakai percobaan tersimpan (ada setelah redirect) supaya kunci
+    // benar/salah tetap tampil; sebelum ada percobaan pakai jawaban lokal.
+    const percobaan = quiz.percobaan_terakhir;
+    const reviewPratinjau: FlashcardReviewItem[] | undefined = percobaan?.review.map((r) => ({
+        index: r.index,
+        correct: r.correct,
+        correctIndex: r.correct_index ?? undefined,
+    }));
+    const jawabanPratinjau: (number | string | number[] | undefined)[] = percobaan
+        ? percobaan.answers.map((a) => a ?? undefined)
+        : jawaban;
 
     const kirim = () => {
         form.setData('answers', jawaban);
@@ -464,8 +493,9 @@ function BagianKuis({
                         <div className="space-y-4">
                             <FlashcardDeck
                                 questions={soal}
-                                answers={jawaban}
+                                answers={jawabanPratinjau}
                                 nameKey={`pratinjau-kuis-${lecture.id}`}
+                                review={reviewPratinjau}
                                 readOnly
                             />
                             <div className="flex justify-center">
@@ -476,8 +506,8 @@ function BagianKuis({
                         </div>
                     ) : (
                         <RingkasanEvaluasi
-                            skor={quiz.best_score ?? 0}
-                            judulSkor="Nilai Terbaik"
+                            skor={percobaan?.score ?? quiz.best_score ?? 0}
+                            judulSkor={percobaan ? 'Nilai Percobaan Terakhir' : 'Nilai Terbaik'}
                             batasLulus={quiz.pass_score}
                             percobaanTerpakai={quiz.attempts_used}
                             percobaanSisa={quiz.attempts_left}
@@ -487,7 +517,7 @@ function BagianKuis({
                             catatan={quiz.essay_count > 0 ? `${quiz.essay_count} soal esai dinilai mentor.` : undefined}
                             onUlangi={ulangi}
                             onLanjut={onLanjut}
-                            onPratinjau={adaJawaban ? () => setPratinjau(true) : undefined}
+                            onPratinjau={percobaan || adaJawaban ? () => setPratinjau(true) : undefined}
                         />
                     )}
                 </div>
@@ -1283,19 +1313,27 @@ function PemutarVideo({
 function PemutarYoutube({
     courseId,
     lecture,
+    positionAwal,
     sudahSelesai,
 }: {
     courseId: number;
     lecture: DetailItem;
+    positionAwal: number;
     sudahSelesai: boolean;
 }) {
     const embed = toYoutubeEmbedUrl(lecture.video_key ?? lecture.video_url ?? '');
-    const penyimpan = useMemo(() => penyimpanPosisi(courseId, lecture.id), [courseId, lecture.id]);
+    const penyimpan = useMemo(() => {
+        const antre = penyimpanPosisi(courseId, lecture.id);
+        // Posisi tersimpan tidak perlu dikirim ulang saat pemutar siap.
+        antre.reset(positionAwal > 0 ? Math.floor(positionAwal) : -1);
+        return antre;
+    }, [courseId, lecture.id, positionAwal]);
     if (!embed) return null;
     return (
         <LessonYoutube
             url={embed}
             title={lecture.title}
+            startAt={positionAwal}
             allowSeeking={sudahSelesai}
             onProgress={(posisi, durasi) => penyimpan.simpan(posisi, durasi)}
             onFinished={(posisi, durasi) => penyimpan.simpan(posisi, durasi, true)}
@@ -1509,6 +1547,12 @@ function Learn({
             </aside>
 
             <div className="min-w-0 flex-1 space-y-6">
+                {!terdaftar && (
+                    <div className="rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800">
+                        Mode pratinjau: Anda melihat kursus sebagai siswa (tanpa pendaftaran). Progres &amp; kuis penuh
+                        dinonaktifkan.
+                    </div>
+                )}
                 {progres.percent >= 100 && <BannerSertifikat courseId={course.id} />}
                 {lecture ? (
                     <>
@@ -1526,6 +1570,7 @@ function Learn({
                                             key={lecture.id}
                                             courseId={course.id}
                                             lecture={lecture}
+                                            positionAwal={positions[lecture.id] ?? 0}
                                             sudahSelesai={selesaiSet.has(lecture.id)}
                                         />
                                     ) : lecture.video_url ? (
@@ -1568,6 +1613,16 @@ function Learn({
                                         >
                                             {lecture.material_downloadable ? 'Unduh Berkas' : 'Buka Berkas'}
                                         </a>
+                                        {/* Pratinjau inline seperti halaman lama; toolbar bawaan
+                                            viewer disembunyikan bila unduhan dinonaktifkan. */}
+                                        <iframe
+                                            src={`${lecture.material_url}#toolbar=0&navpanes=0&scrollbar=1`}
+                                            title={lecture.material_name ?? 'Pratinjau materi'}
+                                            onContextMenu={
+                                                lecture.material_downloadable ? undefined : (e) => e.preventDefault()
+                                            }
+                                            className="mt-3 h-[60vh] w-full rounded-lg border border-[#e6e3f1] bg-white"
+                                        />
                                     </div>
                                 )}
 
@@ -1593,20 +1648,23 @@ function Learn({
                                         )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        {terdaftar && !selesaiSet.has(lecture.id) && (
-                                            <Button
-                                                size="sm"
-                                                disabled={selesaiForm.processing}
-                                                onClick={() =>
-                                                    selesaiForm.post(
-                                                        `/belajar/${course.id}/lectures/${lecture.id}/selesai`,
-                                                        { preserveScroll: true },
-                                                    )
-                                                }
-                                            >
-                                                {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
-                                            </Button>
-                                        )}
+                                        {terdaftar &&
+                                            !selesaiSet.has(lecture.id) &&
+                                            lecture.lecture_type !== 'quiz' &&
+                                            lecture.lecture_type !== 'video' && (
+                                                <Button
+                                                    size="sm"
+                                                    disabled={selesaiForm.processing}
+                                                    onClick={() =>
+                                                        selesaiForm.post(
+                                                            `/belajar/${course.id}/lectures/${lecture.id}/selesai`,
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    {selesaiForm.processing ? 'Menyimpan…' : 'Tandai Selesai'}
+                                                </Button>
+                                            )}
                                         {berikutnya && (
                                             <Button
                                                 size="sm"

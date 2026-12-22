@@ -224,6 +224,24 @@ pub struct SoalDto {
 }
 
 #[derive(Serialize)]
+pub struct ReviewKuisDto {
+    pub index: i64,
+    pub correct: bool,
+    pub correct_index: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct PercobaanKuisDto {
+    pub score: i64,
+    pub passed: bool,
+    pub correct: i64,
+    pub total: i64,
+    pub status: String,
+    pub review: Vec<ReviewKuisDto>,
+    pub answers: Vec<serde_json::Value>,
+}
+
+#[derive(Serialize)]
 pub struct KuisDto {
     pub pass_score: i64,
     pub max_attempts: i64,
@@ -235,6 +253,7 @@ pub struct KuisDto {
     pub essay_count: i64,
     pub show_answers: bool,
     pub questions: Vec<SoalDto>,
+    pub percobaan_terakhir: Option<PercobaanKuisDto>,
 }
 
 #[derive(Serialize)]
@@ -508,6 +527,23 @@ pub async fn learn(
                     essay_count: t.essay_count,
                     show_answers: t.quiz.show_answers,
                     questions: t.daftar_soal.iter().map(soal_kuis).collect(),
+                    percobaan_terakhir: t.percobaan_terakhir.as_ref().map(|p| PercobaanKuisDto {
+                        score: p.score,
+                        passed: p.passed,
+                        correct: p.correct,
+                        total: p.total,
+                        status: p.status.clone(),
+                        review: p
+                            .review
+                            .iter()
+                            .map(|r| ReviewKuisDto {
+                                index: r.index,
+                                correct: r.correct,
+                                correct_index: r.correct_index,
+                            })
+                            .collect(),
+                        answers: p.answers.clone(),
+                    }),
                 }),
             });
         }

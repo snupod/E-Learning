@@ -22,6 +22,8 @@ pub struct KirimKontak {
     pub topic: String,
     #[validate(required, min_length(10), max_length(1500))]
     pub message: String,
+    #[validate(accepted)]
+    pub consent: bool,
 }
 
 /// `POST /contact`: simpan lalu teruskan email best-effort; respons lama `{success:true}`.

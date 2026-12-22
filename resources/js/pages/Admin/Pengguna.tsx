@@ -1,9 +1,10 @@
-import { Ban, UserRoundCheck } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Ban, Plus, UserRoundCheck } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
+import { Dialog } from '../../components/ui/dialog';
 import { Input, Label } from '../../components/ui/input';
 import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
@@ -57,6 +58,8 @@ function queryString(page: number, filters: PenggunaProps['filters']): string {
 export default function Pengguna({ pengguna, filters }: PenggunaProps) {
     const filter = useForm({ q: filters.q ?? '', role: filters.role ?? '' });
     const buat = useForm({ name: '', email: '', password: '', role: 'mentor' });
+    const [buatOpen, setBuatOpen] = useState(false);
+    const [konfirmasiSandi, setKonfirmasiSandi] = useState('');
 
     const submitFilter = (event: FormEvent) => {
         event.preventDefault();
@@ -69,7 +72,14 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
 
     const submitBuat = (event: FormEvent) => {
         event.preventDefault();
-        buat.post('/admin/pengguna', { preserveScroll: true, onSuccess: () => buat.reset() });
+        buat.post('/admin/pengguna', {
+            preserveScroll: true,
+            onSuccess: () => {
+                buat.reset();
+                setKonfirmasiSandi('');
+                setBuatOpen(false);
+            },
+        });
     };
 
     const patchUser = (id: number, body: { role?: Role; is_active?: boolean }, nama: string) => {
@@ -85,8 +95,13 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
         if (next === u.role) return;
         void confirmDialog({
             title: `Ubah peran "${u.name}"?`,
-            message: `Peran akan diubah dari ${ROLE_LABEL[u.role]} menjadi ${ROLE_LABEL[next]}. Hak akses menyesuaikan peran baru.`,
+            message:
+                `Peran akan diubah dari ${ROLE_LABEL[u.role]} menjadi ${ROLE_LABEL[next]}. ` +
+                (next === 'admin'
+                    ? 'Peran Admin memberi akses penuh ke seluruh data aplikasi.'
+                    : 'Hak akses menyesuaikan peran baru.'),
             confirmText: 'Ubah Peran',
+            danger: next === 'admin',
         }).then((ok) => {
             if (ok) patchUser(u.id, { role: next }, u.name);
         });
@@ -116,12 +131,16 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
 
     return (
         <div className="mx-auto w-full max-w-6xl px-4 py-10">
-            <h1 className="text-3xl font-extrabold tracking-tight">Daftar Pengguna</h1>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-3xl font-extrabold tracking-tight">Daftar Pengguna</h1>
+                <Button type="button" onClick={() => setBuatOpen(true)}>
+                    <Plus aria-hidden className="mr-1 inline size-4" /> Tambah Pengguna
+                </Button>
+            </div>
             <p className="mt-2 text-sm text-[#556475]">{total} pengguna terdaftar.</p>
 
-            <section className="mt-6 rounded-2xl border border-[#e6e3f1] bg-white px-6 py-6 shadow-[0_10px_30px_-18px_rgba(25,35,53,0.25)]">
-                <h2 className="text-lg font-extrabold">Tambah Pengguna</h2>
-                <form onSubmit={submitBuat} className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Dialog open={buatOpen} onClose={() => setBuatOpen(false)} title="Tambah Pengguna" subtitle="Akun baru">
+                <form onSubmit={submitBuat} className="grid gap-4 sm:grid-cols-2">
                     <div>
                         <Label htmlFor="baru-nama">Nama lengkap</Label>
                         <Input
@@ -172,6 +191,24 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                         )}
                     </div>
                     <div>
+                        <Label htmlFor="baru-konfirmasi">Ulangi password</Label>
+                        <Input
+                            id="baru-konfirmasi"
+                            type="password"
+                            autoComplete="new-password"
+                            required
+                            minLength={8}
+                            maxLength={72}
+                            value={konfirmasiSandi}
+                            onChange={(event) => setKonfirmasiSandi(event.target.value)}
+                        />
+                        {konfirmasiSandi.length > 0 && konfirmasiSandi !== buat.data.password && (
+                            <p role="alert" className="mt-1 text-sm text-red-600">
+                                Konfirmasi belum sama dengan password.
+                            </p>
+                        )}
+                    </div>
+                    <div>
                         <Label htmlFor="baru-peran">Peran</Label>
                         <select
                             id="baru-peran"
@@ -188,13 +225,23 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                             </p>
                         )}
                     </div>
-                    <div className="sm:col-span-2">
-                        <Button type="submit" disabled={buat.processing}>
+                    <div className="flex justify-end gap-2 sm:col-span-2">
+                        <Button type="button" variant="outline" onClick={() => setBuatOpen(false)}>
+                            Batal
+                        </Button>
+                        <Button
+                            type="submit"
+                            disabled={
+                                buat.processing ||
+                                buat.data.password.length < 8 ||
+                                buat.data.password !== konfirmasiSandi
+                            }
+                        >
                             {buat.processing ? 'Menyimpan…' : 'Tambah Pengguna'}
                         </Button>
                     </div>
                 </form>
-            </section>
+            </Dialog>
 
             <section className="mt-6 overflow-x-auto rounded-2xl border border-[#e6e3f1] bg-white shadow-[0_10px_30px_-18px_rgba(25,35,53,0.25)]">
                 <form

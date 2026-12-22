@@ -21,6 +21,8 @@ interface PemutarYoutube {
     seekTo(position: number, allow: boolean): void;
     playVideo(): void;
     pauseVideo(): void;
+    loadModule?(module: string): void;
+    unloadModule?(module: string): void;
     destroy(): void;
 }
 
@@ -70,8 +72,11 @@ export function LessonYoutube({
     onProgress,
     onFinished,
     allowSeeking = false,
+    startAt = 0,
 }: {
     allowSeeking?: boolean;
+    /** Posisi tonton tersimpan: pemutar dilanjutkan dari sini, bukan dari 0. */
+    startAt?: number;
     url: string;
     title: string;
     onProgress: (position: number, duration: number) => void;
@@ -79,11 +84,14 @@ export function LessonYoutube({
 }) {
     const bolehLompat = useRef(allowSeeking);
     bolehLompat.current = allowSeeking;
+    const mulaiRef = useRef(startAt);
+    mulaiRef.current = startAt;
     const [posisi, setPosisi] = useState(0);
     const [durasi, setDurasi] = useState(0);
     const [bermain, setBermain] = useState(false);
     const [siap, setSiap] = useState(false);
     const [galat, setGalat] = useState(false);
+    const [teksCC, setTeksCC] = useState(false);
     const host = useRef<HTMLDivElement>(null);
     const pemutar = useRef<PemutarYoutube | null>(null);
     const panggilan = useRef({ onProgress, onFinished });
@@ -129,10 +137,19 @@ export function LessonYoutube({
                         onReady: () => {
                             if (batal) return;
                             player.setPlaybackRate(1);
+                            const durasiVideo = player.getDuration();
+                            const mulai =
+                                mulaiRef.current > 0 && mulaiRef.current < durasiVideo - 2
+                                    ? Math.floor(mulaiRef.current)
+                                    : 0;
+                            if (mulai > 0) {
+                                pantau.position = mulai;
+                                player.seekTo(mulai, true);
+                            }
                             setSiap(true);
-                            setPosisi(0);
-                            setDurasi(player.getDuration());
-                            panggilan.current.onProgress(0, player.getDuration());
+                            setPosisi(mulai);
+                            setDurasi(durasiVideo);
+                            panggilan.current.onProgress(mulai, durasiVideo);
                             pengatur = setInterval(() => {
                                 if (berjalan) contoh(player);
                             }, 200);
@@ -210,14 +227,39 @@ export function LessonYoutube({
                         atau muat ulang halaman.
                     </p>
                 ) : (
-                    <button
-                        type="button"
-                        disabled={!siap}
-                        onClick={() => (bermain ? pemutar.current?.pauseVideo() : pemutar.current?.playVideo())}
-                        className="rounded border border-white/40 px-3 py-1 text-xs disabled:opacity-50"
-                    >
-                        {bermain ? 'Jeda video' : 'Putar video'}
-                    </button>
+                    <>
+                        <button
+                            type="button"
+                            disabled={!siap}
+                            onClick={() => (bermain ? pemutar.current?.pauseVideo() : pemutar.current?.playVideo())}
+                            className="rounded border border-white/40 px-3 py-1 text-xs disabled:opacity-50"
+                        >
+                            {bermain ? 'Jeda video' : 'Putar video'}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!siap}
+                            aria-pressed={teksCC}
+                            aria-label={teksCC ? 'Matikan teks terjemahan' : 'Aktifkan teks terjemahan'}
+                            onClick={() => {
+                                const aktif = !teksCC;
+                                setTeksCC(aktif);
+                                try {
+                                    if (aktif) pemutar.current?.loadModule?.('captions');
+                                    else pemutar.current?.unloadModule?.('captions');
+                                } catch {
+                                    // Modul teks tidak tersedia untuk video ini.
+                                }
+                            }}
+                            className={
+                                teksCC
+                                    ? 'rounded bg-white px-2 py-1 font-mono text-[11px] font-bold text-black'
+                                    : 'rounded border border-white/40 px-2 py-1 font-mono text-[11px] disabled:opacity-50'
+                            }
+                        >
+                            CC
+                        </button>
+                    </>
                 )}
             </div>
         </div>
