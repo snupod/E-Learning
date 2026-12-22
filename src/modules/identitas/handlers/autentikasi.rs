@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::super::actions::{self, HasilAkhir};
 use super::super::domain;
 use super::super::models::User;
+use crate::config::identitas::Identitas;
 
 const COOKIE_NONCE_GOOGLE: &str = "lms_google_nonce";
 
@@ -106,7 +107,12 @@ pub async fn atur_ulang_sandi(Valid(form): Valid<AturUlangSandi>) -> laravel::Re
 /// GET konfigurasi Google: client id + nonce (cookie httpOnly), paritas lama.
 /// Bila client id kosong: keduanya null dan klien menyembunyikan tombol Google.
 pub async fn konfigurasi_google() -> laravel::Result<Response> {
-    let client_id = std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default().trim().to_owned();
+    let client_id = laravel::config()
+        .section::<Identitas>()
+        .google_client_id
+        .clone()
+        .unwrap_or_default();
+    let client_id = client_id.trim().to_owned();
     if client_id.is_empty() {
         return Ok(Json(json!({ "clientId": null, "nonce": null })).into_response());
     }
