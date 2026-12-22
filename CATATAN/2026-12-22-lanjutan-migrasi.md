@@ -155,6 +155,15 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
 - **Data contoh lokal:** seeder katalog kini membuat 3 kursus contoh (termasuk
   `kontrak-integrasi` yang tadi 404) + 6 materi, idempoten, hanya bila ada
   mentor/admin sebagai pemilik.
+- **Dashboard admin nyata (paritas UI lama):** `/admin` tidak lagi sekadar
+  kartu tautan; handler aplikasi `src/http/handlers/admin.rs` menghitung total
+  kursus per status, total pengguna/pendaftar, pendapatan lunas, grafik
+  pendaftar per kursus terbit, dan tabel kursus terbit (nama mentor & kategori
+  asli). Halaman `Admin/Dashboard.tsx` mengikuti tab Dashboard lama. Rute
+  `/admin` dipindah dari handler identitas ke handler aplikasi; guard peran
+  tetap. Verifikasi: `guard_peran` 6/6, clippy bersih, typecheck/lint hijau,
+  dan pemeriksaan browser langsung (dashboard, mentor, belajar, detail kursus)
+  tanpa error console.
 - **Verifikasi final `main` terakhir: 43 suite, 484 test lulus, 0 gagal**
   (termasuk suite performa terdaftar dan matriks uji), clippy bersih,
   `npm run types:check`/`npm run check` hijau.

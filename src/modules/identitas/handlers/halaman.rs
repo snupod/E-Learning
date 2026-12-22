@@ -328,13 +328,6 @@ pub async fn ganti_sandi_web(auth: Auth<User>, Valid(form): Valid<GantiSandi>) -
 // Admin pengguna
 // ---------------------------------------------------------------------------
 
-/// GET /admin (admin) — indeks panel admin: tautan ke tiap bagian.
-/// Tanpa data lintas modul; tiap halaman bagian memuat datanya sendiri.
-pub async fn admin_dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    pastikan_admin(&user)?;
-    Ok(inertia::render("Admin/Dashboard", props! {}))
-}
-
 /// GET /admin/pengguna (admin) — daftar + pencarian + filter peran + paginasi.
 pub async fn tampil_pengguna(
     Authenticated(user): Authenticated<User>,
@@ -466,7 +459,6 @@ pub fn routes_halaman(route: &mut Router) {
         route.post("/profil/ganti-sandi", ganti_sandi_web);
 
         route.middleware(require_role(PeranMinimum::Admin)).group(|route| {
-            route.get("/admin", admin_dashboard);
             route.get("/admin/pengguna", tampil_pengguna);
             route.get("/admin/pengguna/export", ekspor_pengguna_web);
             route.post("/admin/pengguna", buat_pengguna_web);

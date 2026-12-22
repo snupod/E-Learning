@@ -1,1 +1,2 @@
-﻿// Handler HTTP src/http/ sudah dipindah ke handler halaman tiap modul
+﻿// Handler HTTP src/http/ dipakai untuk handler lintas modul (dashboard admin).
+pub mod admin;

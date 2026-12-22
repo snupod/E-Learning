@@ -151,7 +151,10 @@ async fn admin_lolos_guard_admin_dan_mentor(app: Application) -> laravel::Result
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Admin/Dashboard");
+        .component("Admin/Dashboard")
+        .has("stats")
+        .has("pendaftar")
+        .has("kursus");
     app.get("/admin/pengguna").with_cookies_from(&login).await.assert_ok();
     app.get("/users").with_cookies_from(&login).await.assert_ok();
     app.get("/api/admin/courses")

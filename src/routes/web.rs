@@ -22,6 +22,14 @@ pub async fn verifikasi_email(verification: EmailVerification<User>) -> laravel:
 pub fn routes(route: &mut Router) {
     route.get("/verify-email/{id}/{hash}", verifikasi_email);
 
+    // Dashboard admin lintas modul (handler tingkat aplikasi).
+    route
+        .get("/admin", crate::http::handlers::admin::dashboard)
+        .middleware((
+            laravel::auth::Authenticate,
+            crate::http::middleware::require_role(crate::http::middleware::PeranMinimum::Admin),
+        ));
+
     // Rute JSON/API sesi identitas (`/auth/*`, `/users/*`) — tetap di grup web
     // agar login sesi halaman web dan API lama berbagi guard yang sama.
     crate::modules::identitas::routes(route);
