@@ -432,8 +432,9 @@ function BagianNilai() {
                 </thead>
                 <tbody className="divide-y divide-[#e6e3f1]">
                     {items.map((g, i) => {
-                        const lulus = g.passed === false ? 'bad' : g.passed ? 'ok' : 'warn';
-                        const label = g.passed === false ? 'Belum Lulus' : g.passed ? 'Lulus' : 'Menunggu Nilai';
+                        const dinilai = g.status === 'graded' || g.status === 'auto';
+                        const lulus = dinilai ? (g.passed === false ? 'bad' : 'ok') : 'warn';
+                        const label = dinilai ? (g.passed === false ? 'Belum Lulus' : 'Lulus') : 'Menunggu Nilai';
                         return (
                             <tr key={`${g.kind}-${g.course_id}-${g.title}-${i}`}>
                                 <td className={tdClass}>
@@ -656,7 +657,7 @@ function BagianPesanan() {
                                 </td>
                                 <td className={tdClass}>
                                     <span className="font-mono text-xs">
-                                        {formatTanggal(p.settled_at ?? p.created_at)}
+                                        {formatTanggal(p.created_at ?? p.settled_at)}
                                     </span>
                                 </td>
                                 <td className={`${tdClass} text-right font-mono text-xs font-bold`}>
