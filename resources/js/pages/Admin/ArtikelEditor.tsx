@@ -87,7 +87,7 @@ export default function ArtikelEditor({ article }: ArtikelEditorProps) {
     };
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e3f1] pb-4">
                 <div className="min-w-0">
                     <Link

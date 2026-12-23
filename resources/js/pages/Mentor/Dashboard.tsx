@@ -43,7 +43,7 @@ export default function Dashboard({ stats, courses }: DashboardProps) {
     }
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <h1 className="text-2xl font-extrabold tracking-tight">Dashboard Mentor</h1>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

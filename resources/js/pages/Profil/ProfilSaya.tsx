@@ -81,7 +81,7 @@ export default function ProfilSaya({ profil }: { profil: Profil }) {
     const initials = (profile.data.name || profil.name || 'A').slice(0, 2).toUpperCase();
 
     return (
-        <div className="mx-auto w-full max-w-4xl px-4 py-10">
+        <div className="w-full px-4 py-10">
             <h1 className="text-3xl font-extrabold tracking-tight">Profil Saya</h1>
 
             <section className="mt-6 rounded-2xl border border-[#e6e3f1] bg-white px-6 py-8 shadow-[0_10px_30px_-18px_rgba(25,35,53,0.25)]">

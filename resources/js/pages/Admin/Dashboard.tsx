@@ -71,7 +71,7 @@ export default function Dashboard({ stats, pendaftar, kursus, filters }: Props) 
     const statusAktif = filters.status ?? 'published';
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Dashboard</h1>
             <p className="mt-1 text-sm text-[#556475]">Ringkasan lintas modul panel admin.</p>
 

@@ -28,7 +28,7 @@ export default function Pendapatan({ items, totalGross, totalFee, totalNet }: Pr
     return (
         <>
             <Head title="Pendapatan Mentor" />
-            <div className="mx-auto w-full max-w-5xl px-4 py-8 lg:px-8">
+            <div className="w-full px-4 py-8 lg:px-8">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Pendapatan</h1>

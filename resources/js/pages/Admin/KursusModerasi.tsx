@@ -58,7 +58,7 @@ export default function KursusModerasi({ courses, filters }: ModerasiProps) {
     }
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-extrabold tracking-tight">Antrean Kursus</h1>
                 <div className="flex flex-wrap items-center gap-2">

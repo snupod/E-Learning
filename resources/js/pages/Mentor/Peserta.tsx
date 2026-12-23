@@ -37,7 +37,7 @@ export default function Peserta({ peserta, total }: { peserta: Peserta[]; total:
     }
 
     return (
-        <div className="mx-auto w-full max-w-6xl px-4 py-10">
+        <div className="w-full px-4 py-10">
             <h1 className="text-3xl font-extrabold tracking-tight">Peserta</h1>
             <p className="mt-1 font-mono text-[11px] text-[#556475]">{total} peserta terdaftar pada kursus Anda</p>
 

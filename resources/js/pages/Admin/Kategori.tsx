@@ -34,7 +34,7 @@ export default function Kategori({ categories }: KategoriProps) {
     };
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-2xl font-extrabold tracking-tight">Daftar Kategori</h1>
                 <Button type="button" className="text-xs" onClick={() => setBuatOpen(true)}>

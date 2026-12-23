@@ -33,7 +33,7 @@ export default function Sertifikat({ daftar }: Props) {
     const pages = Math.max(1, Math.ceil(total / limit));
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Sertifikat</h1>
             <p className="mt-1 text-sm text-[#556475]">{total} sertifikat terbit.</p>
 

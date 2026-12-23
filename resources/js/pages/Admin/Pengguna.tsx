@@ -130,7 +130,7 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
     const pages = Math.max(1, Math.ceil(total / limit));
 
     return (
-        <div className="mx-auto w-full max-w-6xl px-4 py-10">
+        <div className="w-full px-4 py-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-3xl font-extrabold tracking-tight">Daftar Pengguna</h1>
                 <Button type="button" onClick={() => setBuatOpen(true)}>

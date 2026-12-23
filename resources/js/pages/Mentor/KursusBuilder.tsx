@@ -198,7 +198,7 @@ export default function KursusBuilder({
     const [tab, setTab] = useState<TabBuilder>('detail');
 
     return (
-        <main className="mx-auto w-full max-w-7xl px-4 py-8 xl:px-6">
+        <main className="w-full px-4 py-8 xl:px-6">
             <Link
                 href="/mentor/kursus"
                 className="font-mono text-[11px] tracking-widest text-[#556475] uppercase hover:text-[#2f57ef]"

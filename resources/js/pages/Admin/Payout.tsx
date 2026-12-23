@@ -94,7 +94,7 @@ export default function Payout({ payouts, total, status, page, limit }: Props) {
     return (
         <>
             <Head title="Admin · Payout" />
-            <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
+            <div className="w-full px-4 py-8 lg:px-8">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Payout Mentor</h1>
                 <p className="mt-1 text-sm text-[#556475]">
                     Pencairan dana ke mentor. Mencatat payout manual langsung menandainya sudah dibayar.

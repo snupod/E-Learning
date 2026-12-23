@@ -64,7 +64,7 @@ export default function Pembayaran({ payments, total, status, q, page, limit, pe
     return (
         <>
             <Head title="Admin · Pembayaran" />
-            <div className="mx-auto w-full max-w-6xl px-4 py-8 lg:px-8">
+            <div className="w-full px-4 py-8 lg:px-8">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#192335]">Pembayaran</h1>
                 <p className="mt-1 text-sm text-[#556475]">
                     Seluruh transaksi kursus. Ringkasan pendapatan dihitung dari semua pembayaran lunas.

@@ -74,7 +74,7 @@ export default function TanyaJawab({
     const kursusTerpilih = course_id == null ? null : (kursus.find((k) => k.id === course_id) ?? null);
 
     return (
-        <div className="mx-auto w-full max-w-6xl px-4 py-10">
+        <div className="w-full px-4 py-10">
             <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-3xl font-extrabold tracking-tight">Tanya Jawab</h1>
                 {totalBelum > 0 && (
