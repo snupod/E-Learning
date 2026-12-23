@@ -17,7 +17,10 @@ use serde_json::json;
 use super::super::actions::{self, HasilAkhir, UbahProfil};
 use super::super::domain;
 use super::super::models::{Role, User};
-use super::autentikasi::{AturUlangSandi, GantiSandi, LupaSandi, Masuk};
+use super::autentikasi::{
+    AturUlangSandi, DuaFaktor, GantiSandi, KodeDuaFaktor, LupaSandi, Masuk, NonaktifkanDuaFaktor,
+};
+use super::dua_faktor;
 use super::pendaftaran::{Daftar, KirimUlang, VerifikasiEmail};
 use super::pengguna::{BuatPengguna, DaftarPenggunaQuery, UbahPengguna, UbahSaya};
 use crate::events::{AksiPenggunaAdmin, PenggunaDikelolaAdmin};
@@ -103,7 +106,46 @@ pub async fn masuk_web(auth: Auth<User>, form: ValidRequest<Masuk>) -> laravel::
             invalid!(email => "Email atau password salah");
         }
     }
+    if actions::dua_faktor_aktif(user.id).await? {
+        dua_faktor::mulai(request.session()?, user.id, form.remember);
+        return Ok(Redirect::to("/login/2fa"));
+    }
     auth.login(&user).remember(form.remember).await?;
+    Ok(tujuan_masuk(&request, &user).with("success", "Berhasil masuk. Selamat datang kembali!"))
+}
+
+/// GET /login/2fa — halaman kode 2FA; tanpa tantangan pending kembali ke login.
+pub async fn tampil_login_dua_faktor(session: Session) -> laravel::Result<Response> {
+    if dua_faktor::ambil(&session).is_none() {
+        return Ok(Redirect::to("/login")
+            .with("error", "Sesi verifikasi 2FA kedaluwarsa. Silakan masuk lagi.")
+            .into_response());
+    }
+    Ok(inertia::render("Auth/DuaFaktor", props! {}).into_response())
+}
+
+/// POST /login/2fa — verifikasi kode TOTP/kode pemulihan lalu buat sesi.
+pub async fn masuk_dua_faktor_web(
+    auth: Auth<User>,
+    session: Session,
+    form: ValidRequest<DuaFaktor>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let Some(tantangan) = dua_faktor::ambil(&session) else {
+        return Ok(Redirect::to("/login").with("error", "Sesi verifikasi 2FA kedaluwarsa. Silakan masuk lagi."));
+    };
+    if let Err(galat) = actions::verifikasi_dua_faktor(tantangan.user_id, &form.code).await {
+        if dua_faktor::catat_gagal(&session) {
+            invalid!(code => galat.to_string());
+        }
+        return Ok(Redirect::to("/login").with("error", "Terlalu banyak percobaan. Silakan masuk lagi."));
+    }
+    let user = User::find(tantangan.user_id)
+        .await?
+        .filter(|user| user.is_active)
+        .ok_or_else(|| laravel::abort_with(401, "Sesi verifikasi 2FA tidak valid. Silakan masuk lagi."))?;
+    auth.login(&user).remember(tantangan.ingat).await?;
+    dua_faktor::bersihkan(&session);
     Ok(tujuan_masuk(&request, &user).with("success", "Berhasil masuk. Selamat datang kembali!"))
 }
 
@@ -289,9 +331,68 @@ pub async fn keluar_web(auth: Auth<User>, inertia: Inertia) -> laravel::Result<R
 // Profil sendiri
 // ---------------------------------------------------------------------------
 
-/// GET /profil (wajib sesi) — DTO aman profil sendiri.
-pub async fn tampil_profil(Authenticated(user): Authenticated<User>) -> Page {
-    inertia::render("Profil/ProfilSaya", props! { profil => actions::aman(&user) })
+/// GET /profil (wajib sesi) — DTO aman profil sendiri, status 2FA, dan kode
+/// pemulihan yang baru dibuat (hanya sekali, dari flash sesi).
+pub async fn tampil_profil(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
+    let dua_faktor = actions::status_dua_faktor(user.id).await?;
+    let kode_pemulihan = session.pull::<Vec<String>>("kode_pemulihan");
+    Ok(inertia::render(
+        "Profil/ProfilSaya",
+        props! {
+            profil => actions::aman(&user),
+            dua_faktor => dua_faktor,
+            kode_pemulihan => kode_pemulihan,
+        },
+    ))
+}
+
+/// POST /profil/2fa/siapkan — buat rahasia TOTP tertunda untuk dimasukkan manual.
+pub async fn siapkan_dua_faktor_web(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    match actions::siapkan_dua_faktor(user.id).await {
+        Ok(_) => Ok(Redirect::back().with(
+            "success",
+            "Masukkan secret di aplikasi authenticator, lalu konfirmasi dengan kodenya.",
+        )),
+        Err(e) => Ok(Redirect::back().with("error", e.to_string())),
+    }
+}
+
+/// POST /profil/2fa/aktifkan — verifikasi kode TOTP pertama; kode pemulihan
+/// ditampilkan sekali lewat flash.
+pub async fn aktifkan_dua_faktor_web(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<KodeDuaFaktor>,
+) -> laravel::Result<Redirect> {
+    match actions::aktifkan_dua_faktor(user.id, &form.code).await {
+        Ok(kode_pemulihan) => Ok(Redirect::back()
+            .with("success", "2FA aktif. Simpan kode pemulihan Anda di tempat aman.")
+            .with("kode_pemulihan", kode_pemulihan)),
+        Err(e) => invalid!(code => e.to_string()),
+    }
+}
+
+/// POST /profil/2fa/nonaktifkan — wajib sandi (bila akun punya sandi sendiri) + kode.
+pub async fn nonaktifkan_dua_faktor_web(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<NonaktifkanDuaFaktor>,
+) -> laravel::Result<Redirect> {
+    match actions::nonaktifkan_dua_faktor(&user, form.password.as_ref(), &form.code).await {
+        Ok(()) => Ok(Redirect::back().with("success", "2FA dinonaktifkan.")),
+        Err(e) => Ok(Redirect::back().with("error", e.to_string())),
+    }
+}
+
+/// POST /profil/2fa/kode-pemulihan — buat ulang 8 kode pemulihan setelah kode 2FA sah.
+pub async fn regenerasi_kode_pemulihan_web(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<KodeDuaFaktor>,
+) -> laravel::Result<Redirect> {
+    match actions::regenerasi_kode_pemulihan(user.id, &form.code).await {
+        Ok(kode_pemulihan) => Ok(Redirect::back()
+            .with("success", "Kode pemulihan baru dibuat. Kode lama tidak berlaku lagi.")
+            .with("kode_pemulihan", kode_pemulihan)),
+        Err(e) => invalid!(code => e.to_string()),
+    }
 }
 
 /// PATCH /profil — ubah nama/bio/avatar_url (avatar dari alur presign media).
@@ -425,6 +526,10 @@ pub fn routes_halaman(route: &mut Router) {
     route
         .post("/login", masuk_web)
         .middleware(Throttle::per_minute(5).bucket("identitas-halaman-masuk"));
+    route.get("/login/2fa", tampil_login_dua_faktor);
+    route
+        .post("/login/2fa", masuk_dua_faktor_web)
+        .middleware(Throttle::per_minute(5).bucket("identitas-halaman-dua-faktor"));
     route.get("/register", tampil_register);
     route
         .post("/register", daftar_web)
@@ -457,6 +562,18 @@ pub fn routes_halaman(route: &mut Router) {
         route.get("/profil", tampil_profil);
         route.patch("/profil", ubah_profil_web);
         route.post("/profil/ganti-sandi", ganti_sandi_web);
+        route
+            .post("/profil/2fa/siapkan", siapkan_dua_faktor_web)
+            .middleware(Throttle::per_minute(10).bucket("identitas-2fa-profil"));
+        route
+            .post("/profil/2fa/aktifkan", aktifkan_dua_faktor_web)
+            .middleware(Throttle::per_minute(10).bucket("identitas-2fa-profil"));
+        route
+            .post("/profil/2fa/nonaktifkan", nonaktifkan_dua_faktor_web)
+            .middleware(Throttle::per_minute(10).bucket("identitas-2fa-profil"));
+        route
+            .post("/profil/2fa/kode-pemulihan", regenerasi_kode_pemulihan_web)
+            .middleware(Throttle::per_minute(10).bucket("identitas-2fa-profil"));
 
         route.middleware(require_role(PeranMinimum::Admin)).group(|route| {
             route.get("/admin/pengguna", tampil_pengguna);

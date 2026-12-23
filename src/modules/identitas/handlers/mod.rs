@@ -3,6 +3,7 @@
 //! mungkin, dengan sesi framework menggantikan pasangan token lama.
 
 pub mod autentikasi;
+pub mod dua_faktor;
 pub mod halaman;
 pub mod pendaftaran;
 pub mod pengguna;

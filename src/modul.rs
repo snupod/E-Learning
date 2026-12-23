@@ -33,7 +33,14 @@ pub struct Modul {
 pub const DAFTAR: &[Modul] = &[
     Modul {
         nama: "identitas",
-        tabel: &["api_tokens", "auth_otps", "email_challenges", "sso_tokens", "users"],
+        tabel: &[
+            "api_tokens",
+            "auth_otps",
+            "email_challenges",
+            "sso_tokens",
+            "two_factor_authentications",
+            "users",
+        ],
         proses: &[
             Proses {
                 id: "identitas_otp",

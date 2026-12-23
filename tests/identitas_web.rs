@@ -6,8 +6,23 @@
 //! web; test ini menargetkan URL halaman tersebut apa adanya.
 
 use app::modules::identitas::models::User;
+use app::modules::identitas::{actions, domain::totp};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+
+/// Kode TOTP sekarang dari rahasia base32 tersimpan.
+fn kode_totp_sekarang(rahasia: &str) -> String {
+    let bita = totp::base32_decode(rahasia).expect("rahasia base32");
+    totp::kode_totp(&bita, app::adaptor::waktu::sekarang().as_second())
+}
+
+/// Aktifkan 2FA lewat aksi langsung (alur halaman diuji di test lain).
+async fn aktifkan_2fa(user: &User) -> laravel::Result<(String, Vec<String>)> {
+    let siap = actions::siapkan_dua_faktor(user.id).await?;
+    let kode = kode_totp_sekarang(&siap.secret);
+    let kode_pemulihan = actions::aktifkan_dua_faktor(user.id, &kode).await?;
+    Ok((siap.secret, kode_pemulihan))
+}
 
 #[laravel::test]
 async fn tamu_melihat_login_sebagai_inertia_tanpa_user(app: Application) -> laravel::Result<()> {
@@ -49,6 +64,77 @@ async fn profil_memuat_auth_user_tanpa_google_subject(app: Application) -> larav
         .equals("auth.user.email", user.email.as_str())
         .missing("auth.user.google_subject")
         .missing("profil.google_subject");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_identitas_masuk_dua_faktor_web(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let (rahasia, _) = aktifkan_2fa(&user).await?;
+
+    let masuk = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    masuk.assert_redirect_to("/login/2fa").assert_guest();
+
+    app.get("/login/2fa")
+        .with_cookies_from(&masuk)
+        .await
+        .assert_inertia()
+        .component("Auth/DuaFaktor");
+
+    // Kode salah: kembali ke form dengan galat field.
+    app.post("/login/2fa")
+        .with_cookies_from(&masuk)
+        .from("/login/2fa")
+        .form([("code", "abcdef")])
+        .await
+        .assert_redirect_back_with_errors(&["code"]);
+
+    // Kode TOTP benar: sesi jadi dan diarahkan ke halaman peran.
+    app.post("/login/2fa")
+        .with_cookies_from(&masuk)
+        .form([("code", kode_totp_sekarang(&rahasia).as_str())])
+        .await
+        .assert_redirect()
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_web_tanpa_tantangan(app: Application) -> laravel::Result<()> {
+    app.get("/login/2fa")
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_present("error");
+    app.post("/login/2fa")
+        .form([("code", "123456")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_web_kedaluwarsa(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let (rahasia, _) = aktifkan_2fa(&user).await?;
+    let masuk = app
+        .post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+
+    app.travel(6.minutes());
+    app.post("/login/2fa")
+        .with_cookies_from(&masuk)
+        .form([("code", kode_totp_sekarang(&rahasia).as_str())])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
 
     Ok(())
 }

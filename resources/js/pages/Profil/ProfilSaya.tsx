@@ -18,6 +18,18 @@ interface Profil {
     createdAt: string;
 }
 
+/** Pengaturan 2FA yang belum dikonfirmasi (secret TOTP + URI otpauth). */
+interface DuaFaktorMenunggu {
+    secret: string;
+    otpauthUrl: string;
+}
+
+/** Status 2FA dari handler profil (`status_dua_faktor`). */
+interface StatusDuaFaktor {
+    aktif: boolean;
+    menunggu: DuaFaktorMenunggu | null;
+}
+
 interface BarisNilai {
     kind: string;
     course_id: number;
@@ -109,7 +121,15 @@ function Bintang({ n }: { n: number }) {
  * siswa: Nilai Saya, Ulasan, Riwayat Pesanan. Data non-profil diambil dari API
  * JSON yang sudah ada (pola lama), bukan props Inertia.
  */
-export default function ProfilSaya({ profil }: { profil: Profil }) {
+export default function ProfilSaya({
+    profil,
+    dua_faktor,
+    kode_pemulihan,
+}: {
+    profil: Profil;
+    dua_faktor: StatusDuaFaktor;
+    kode_pemulihan: string[] | null;
+}) {
     const siswa = profil.role === 'student';
     const [bagian, setBagian] = useState<Bagian>('profil');
 
@@ -158,7 +178,9 @@ export default function ProfilSaya({ profil }: { profil: Profil }) {
 
                 <div className="min-w-0 space-y-6">
                     {bagian === 'profil' && <BagianProfil profil={profil} />}
-                    {bagian === 'keamanan' && <BagianKeamanan profil={profil} />}
+                    {bagian === 'keamanan' && (
+                        <BagianKeamanan profil={profil} duaFaktor={dua_faktor} kodePemulihan={kode_pemulihan} />
+                    )}
                     {bagian === 'nilai' && <BagianNilai />}
                     {bagian === 'ulasan' && <BagianUlasan />}
                     {bagian === 'pesanan' && <BagianPesanan />}
@@ -291,7 +313,15 @@ function BagianProfil({ profil }: { profil: Profil }) {
     );
 }
 
-function BagianKeamanan({ profil }: { profil: Profil }) {
+function BagianKeamanan({
+    profil,
+    duaFaktor,
+    kodePemulihan,
+}: {
+    profil: Profil;
+    duaFaktor: StatusDuaFaktor;
+    kodePemulihan: string[] | null;
+}) {
     const password = useForm({ current_password: '', new_password: '', new_password_confirmation: '' });
     const noCurrent = !profil.hasUserPassword;
     const bisaGanti =
@@ -305,79 +335,276 @@ function BagianKeamanan({ profil }: { profil: Profil }) {
     };
 
     return (
-        <section className={kartuClass}>
-            <h2 className="text-xl font-extrabold">Ganti Password</h2>
-            <form onSubmit={submit} className="mt-4 grid max-w-xl gap-4">
-                {!noCurrent && (
+        <div className="space-y-6">
+            <section className={kartuClass}>
+                <h2 className="text-xl font-extrabold">Ganti Password</h2>
+                <form onSubmit={submit} className="mt-4 grid max-w-xl gap-4">
+                    {!noCurrent && (
+                        <div>
+                            <Label htmlFor="cp-cur">Password saat ini</Label>
+                            <Input
+                                id="cp-cur"
+                                type="password"
+                                autoComplete="current-password"
+                                value={password.data.current_password}
+                                onChange={(event) => password.setData('current_password', event.target.value)}
+                            />
+                            {password.errors.current_password && (
+                                <p role="alert" className="mt-1 text-sm text-red-600">
+                                    {password.errors.current_password}
+                                </p>
+                            )}
+                        </div>
+                    )}
+                    {noCurrent && (
+                        <p className="text-sm text-[#556475]">
+                            Akunmu terhubung ke Google. Atur password pertama kali untuk bisa masuk dengan email &amp;
+                            password.
+                        </p>
+                    )}
                     <div>
-                        <Label htmlFor="cp-cur">Password saat ini</Label>
+                        <Label htmlFor="cp-new">Password baru (min. 8 karakter)</Label>
                         <Input
-                            id="cp-cur"
+                            id="cp-new"
                             type="password"
-                            autoComplete="current-password"
-                            value={password.data.current_password}
-                            onChange={(event) => password.setData('current_password', event.target.value)}
+                            autoComplete="new-password"
+                            minLength={8}
+                            maxLength={72}
+                            value={password.data.new_password}
+                            onChange={(event) => password.setData('new_password', event.target.value)}
                         />
-                        {password.errors.current_password && (
+                        {password.errors.new_password && (
                             <p role="alert" className="mt-1 text-sm text-red-600">
-                                {password.errors.current_password}
+                                {password.errors.new_password}
                             </p>
                         )}
                     </div>
-                )}
-                {noCurrent && (
-                    <p className="text-sm text-[#556475]">
-                        Akunmu terhubung ke Google. Atur password pertama kali untuk bisa masuk dengan email &amp;
-                        password.
+                    <div>
+                        <Label htmlFor="cp-conf">Ulangi password baru</Label>
+                        <Input
+                            id="cp-conf"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            maxLength={72}
+                            value={password.data.new_password_confirmation}
+                            onChange={(event) => password.setData('new_password_confirmation', event.target.value)}
+                        />
+                        {password.errors.new_password_confirmation && (
+                            <p role="alert" className="mt-1 text-sm text-red-600">
+                                {password.errors.new_password_confirmation}
+                            </p>
+                        )}
+                    </div>
+                    {password.data.new_password &&
+                        password.data.new_password_confirmation &&
+                        password.data.new_password !== password.data.new_password_confirmation && (
+                            <p role="alert" className="text-sm text-red-600">
+                                Konfirmasi belum sama dengan password baru.
+                            </p>
+                        )}
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Button type="submit" disabled={password.processing || !bisaGanti}>
+                            {password.processing ? 'Menyimpan…' : 'Ganti Password'}
+                        </Button>
+                    </div>
+                </form>
+            </section>
+            <BagianDuaFaktor
+                duaFaktor={duaFaktor}
+                kodePemulihan={kodePemulihan}
+                hasUserPassword={profil.hasUserPassword}
+            />
+        </div>
+    );
+}
+
+function BagianDuaFaktor({
+    duaFaktor,
+    kodePemulihan,
+    hasUserPassword,
+}: {
+    duaFaktor: StatusDuaFaktor;
+    kodePemulihan: string[] | null;
+    hasUserPassword: boolean;
+}) {
+    const siapkan = useForm({});
+    const aktifkan = useForm({ code: '' });
+    const nonaktifkan = useForm({ password: '', code: '' });
+    const kodeBaru = useForm({ code: '' });
+
+    return (
+        <section className={kartuClass}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 className="text-xl font-extrabold">Autentikasi Dua Faktor</h2>
+                    <p className="mt-1 text-sm text-[#556475]">
+                        Kode dari aplikasi authenticator (TOTP) ditambah kode pemulihan sekali pakai.
                     </p>
-                )}
-                <div>
-                    <Label htmlFor="cp-new">Password baru (min. 8 karakter)</Label>
-                    <Input
-                        id="cp-new"
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={72}
-                        value={password.data.new_password}
-                        onChange={(event) => password.setData('new_password', event.target.value)}
-                    />
-                    {password.errors.new_password && (
-                        <p role="alert" className="mt-1 text-sm text-red-600">
-                            {password.errors.new_password}
-                        </p>
-                    )}
                 </div>
-                <div>
-                    <Label htmlFor="cp-conf">Ulangi password baru</Label>
-                    <Input
-                        id="cp-conf"
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        maxLength={72}
-                        value={password.data.new_password_confirmation}
-                        onChange={(event) => password.setData('new_password_confirmation', event.target.value)}
-                    />
-                    {password.errors.new_password_confirmation && (
-                        <p role="alert" className="mt-1 text-sm text-red-600">
-                            {password.errors.new_password_confirmation}
-                        </p>
-                    )}
+                <Lencana tone={duaFaktor.aktif ? 'ok' : 'info'}>{duaFaktor.aktif ? 'Aktif' : 'Tidak Aktif'}</Lencana>
+            </div>
+
+            {kodePemulihan && kodePemulihan.length > 0 && (
+                <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
+                    <p className="text-sm font-semibold text-amber-800">Simpan kode pemulihan ini sekarang.</p>
+                    <p className="mt-1 text-xs text-amber-700">
+                        Ditampilkan sekali saja. Tiap kode bisa dipakai sekali bila aplikasi authenticator hilang.
+                    </p>
+                    <ul className="mt-3 grid gap-1 font-mono text-sm sm:grid-cols-2">
+                        {kodePemulihan.map((kode) => (
+                            <li key={kode}>{kode}</li>
+                        ))}
+                    </ul>
                 </div>
-                {password.data.new_password &&
-                    password.data.new_password_confirmation &&
-                    password.data.new_password !== password.data.new_password_confirmation && (
-                        <p role="alert" className="text-sm text-red-600">
-                            Konfirmasi belum sama dengan password baru.
-                        </p>
-                    )}
-                <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={password.processing || !bisaGanti}>
-                        {password.processing ? 'Menyimpan…' : 'Ganti Password'}
+            )}
+
+            {!duaFaktor.aktif && !duaFaktor.menunggu && (
+                <form
+                    className="mt-5"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        siapkan.post('/profil/2fa/siapkan', { preserveScroll: true });
+                    }}
+                >
+                    <Button type="submit" disabled={siapkan.processing}>
+                        {siapkan.processing ? 'Menyiapkan…' : 'Aktifkan 2FA'}
                     </Button>
+                </form>
+            )}
+
+            {!duaFaktor.aktif && duaFaktor.menunggu && (
+                <div className="mt-5 space-y-4">
+                    <div>
+                        <p className="font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">
+                            Secret (masukkan manual)
+                        </p>
+                        <code className="mt-1 block rounded-lg bg-[#f5f7fa] p-3 font-mono text-sm break-all">
+                            {duaFaktor.menunggu.secret}
+                        </code>
+                    </div>
+                    <div>
+                        <p className="font-mono text-[10px] tracking-[0.14em] text-[#556475] uppercase">URI otpauth</p>
+                        <code className="mt-1 block rounded-lg bg-[#f5f7fa] p-3 font-mono text-xs break-all">
+                            {duaFaktor.menunggu.otpauthUrl}
+                        </code>
+                    </div>
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            aktifkan.post('/profil/2fa/aktifkan', { preserveScroll: true });
+                        }}
+                    >
+                        <Label htmlFor="dua-faktor-kode">Kode 6 digit dari aplikasi</Label>
+                        <Input
+                            id="dua-faktor-kode"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            placeholder="000000"
+                            className="font-mono tracking-[0.4em]"
+                            value={aktifkan.data.code}
+                            onChange={(event) =>
+                                aktifkan.setData('code', event.target.value.replace(/\D/g, '').slice(0, 6))
+                            }
+                        />
+                        {aktifkan.errors.code && (
+                            <p role="alert" className="mt-1 text-sm text-red-600">
+                                {aktifkan.errors.code}
+                            </p>
+                        )}
+                        <Button
+                            type="submit"
+                            className="mt-3"
+                            disabled={aktifkan.processing || aktifkan.data.code.length !== 6}
+                        >
+                            {aktifkan.processing ? 'Memverifikasi…' : 'Verifikasi & Aktifkan'}
+                        </Button>
+                    </form>
                 </div>
-            </form>
+            )}
+
+            {duaFaktor.aktif && (
+                <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                    <form
+                        className="space-y-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            nonaktifkan.post('/profil/2fa/nonaktifkan', {
+                                preserveScroll: true,
+                                onSuccess: () => nonaktifkan.reset(),
+                            });
+                        }}
+                    >
+                        <h3 className="font-semibold">Nonaktifkan 2FA</h3>
+                        {hasUserPassword && (
+                            <div>
+                                <Label htmlFor="nonaktif-password">Password saat ini</Label>
+                                <Input
+                                    id="nonaktif-password"
+                                    type="password"
+                                    autoComplete="current-password"
+                                    value={nonaktifkan.data.password}
+                                    onChange={(event) => nonaktifkan.setData('password', event.target.value)}
+                                />
+                            </div>
+                        )}
+                        <div>
+                            <Label htmlFor="nonaktif-kode">Kode 2FA / kode pemulihan</Label>
+                            <Input
+                                id="nonaktif-kode"
+                                maxLength={20}
+                                placeholder="123456 atau ABCDE-FGHIJ"
+                                value={nonaktifkan.data.code}
+                                onChange={(event) => nonaktifkan.setData('code', event.target.value)}
+                            />
+                        </div>
+                        <Button
+                            type="submit"
+                            variant="outline"
+                            disabled={nonaktifkan.processing || nonaktifkan.data.code.length === 0}
+                        >
+                            {nonaktifkan.processing ? 'Menonaktifkan…' : 'Nonaktifkan'}
+                        </Button>
+                    </form>
+
+                    <form
+                        className="space-y-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            kodeBaru.post('/profil/2fa/kode-pemulihan', {
+                                preserveScroll: true,
+                                onSuccess: () => kodeBaru.reset(),
+                            });
+                        }}
+                    >
+                        <h3 className="font-semibold">Kode Pemulihan Baru</h3>
+                        <p className="text-sm text-[#556475]">Kode lama langsung tidak berlaku setelah dibuat ulang.</p>
+                        <div>
+                            <Label htmlFor="kode-baru-kode">Kode 2FA / kode pemulihan</Label>
+                            <Input
+                                id="kode-baru-kode"
+                                maxLength={20}
+                                placeholder="123456 atau ABCDE-FGHIJ"
+                                value={kodeBaru.data.code}
+                                onChange={(event) => kodeBaru.setData('code', event.target.value)}
+                            />
+                            {kodeBaru.errors.code && (
+                                <p role="alert" className="mt-1 text-sm text-red-600">
+                                    {kodeBaru.errors.code}
+                                </p>
+                            )}
+                        </div>
+                        <Button
+                            type="submit"
+                            variant="outline"
+                            disabled={kodeBaru.processing || kodeBaru.data.code.length === 0}
+                        >
+                            {kodeBaru.processing ? 'Membuat…' : 'Buat Ulang Kode'}
+                        </Button>
+                    </form>
+                </div>
+            )}
         </section>
     );
 }

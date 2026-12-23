@@ -7,6 +7,7 @@
 //! (increment percobaan lalu hapus/klaim kondisional) dan I/O (sandi, email) di sini.
 //! Sesi memakai guard sesi framework — tidak ada token refresh/JWT (keputusan migrasi).
 
+use laravel::db::Json;
 use laravel::hash::{Password, PasswordHash, check, make};
 use laravel::http::client;
 use laravel::mail::{self, Message};
@@ -18,7 +19,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use super::domain;
-use super::models::{ApiToken, AuthOtp, EmailChallenge, Role, SsoToken, User};
+use super::models::{ApiToken, AuthOtp, EmailChallenge, Role, SsoToken, TwoFactorAuthentication, User};
 use crate::adaptor::galat::ke_galat_framework;
 use crate::adaptor::waktu::sekarang;
 use crate::config::identitas::Identitas;
@@ -918,6 +919,230 @@ pub async fn ubah_profil(user_id: u64, ubah: UbahProfil) -> Hasil<PenggunaAman> 
     user.bio = bio_baru;
     user.avatar_url = avatar_baru;
     Ok(aman(&user))
+}
+
+// ---------------------------------------------------------------------------
+// Dua faktor (TOTP RFC 6238 + kode pemulihan sekali pakai)
+// ---------------------------------------------------------------------------
+
+/// Rahasia dan URI untuk dimasukkan ke aplikasi authenticator.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HasilSiapDuaFaktor {
+    pub secret: String,
+    pub otpauth_url: String,
+}
+
+/// Status 2FA halaman profil: aktif, atau pengaturan yang belum dikonfirmasi.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusDuaFaktor {
+    pub aktif: bool,
+    pub menunggu: Option<HasilSiapDuaFaktor>,
+}
+
+/// Penerbit di aplikasi authenticator: nama aplikasi dari konfigurasi.
+fn penerbit_dua_faktor() -> String {
+    let konfigurasi = laravel::config();
+    let nama = konfigurasi.app.name.trim();
+    if nama.is_empty() {
+        "LMS".to_owned()
+    } else {
+        nama.to_owned()
+    }
+}
+
+fn url_dua_faktor(rahasia: &str, akun: &str) -> String {
+    domain::totp::url_otpauth(rahasia, akun, &penerbit_dua_faktor())
+}
+
+async fn baris_dua_faktor(user_id: u64) -> Hasil<Option<TwoFactorAuthentication>> {
+    TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user_id)).await
+}
+
+/// Apakah 2FA pengguna sudah aktif (dikonfirmasi kode TOTP)?
+pub async fn dua_faktor_aktif(user_id: u64) -> Hasil<bool> {
+    Ok(baris_dua_faktor(user_id)
+        .await?
+        .is_some_and(|baris| baris.confirmed_at.is_some()))
+}
+
+/// Status 2FA untuk halaman profil, termasuk rahasia pengaturan tertunda agar
+/// halaman bisa menampilkan ulang secret/URI setelah muat ulang.
+pub async fn status_dua_faktor(user_id: u64) -> Hasil<StatusDuaFaktor> {
+    let Some(baris) = baris_dua_faktor(user_id).await? else {
+        return Ok(StatusDuaFaktor {
+            aktif: false,
+            menunggu: None,
+        });
+    };
+    if baris.confirmed_at.is_some() {
+        return Ok(StatusDuaFaktor {
+            aktif: true,
+            menunggu: None,
+        });
+    }
+    let secret = baris.secret.to_string();
+    let user = User::find(user_id)
+        .await?
+        .ok_or_else(|| galat(JenisGalat::TidakAda, "User tidak ditemukan"))?;
+    Ok(StatusDuaFaktor {
+        aktif: false,
+        menunggu: Some(HasilSiapDuaFaktor {
+            otpauth_url: url_dua_faktor(&secret, &user.email),
+            secret,
+        }),
+    })
+}
+
+/// Mulai pengaturan 2FA: rahasia TOTP acak disimpan terenkripsi, belum aktif
+/// sampai kode pertama diverifikasi. Pengaturan tertunda yang ada dipakai ulang.
+pub async fn siapkan_dua_faktor(user_id: u64) -> Hasil<HasilSiapDuaFaktor> {
+    let user = User::find(user_id)
+        .await?
+        .ok_or_else(|| galat(JenisGalat::TidakAda, "User tidak ditemukan"))?;
+    if let Some(baris) = baris_dua_faktor(user_id).await? {
+        if baris.confirmed_at.is_some() {
+            return Err(konflik("Autentikasi dua faktor sudah aktif"));
+        }
+        let secret = baris.secret.to_string();
+        return Ok(HasilSiapDuaFaktor {
+            otpauth_url: url_dua_faktor(&secret, &user.email),
+            secret,
+        });
+    }
+    // 32 karakter acak (≈190 bit) sebagai bita kunci; authenticator menerima base32-nya.
+    let secret = domain::totp::base32_encode(laravel::str::random(32).as_bytes());
+    create!(TwoFactorAuthentication {
+        user_id,
+        secret: secret.clone(),
+        recovery_codes: Json(Vec::new()),
+        confirmed_at: None::<Timestamp>,
+    })
+    .await?;
+    Ok(HasilSiapDuaFaktor {
+        otpauth_url: url_dua_faktor(&secret, &user.email),
+        secret,
+    })
+}
+
+/// Satu kode pemulihan berformat `ABCDE-FGHIJ` (huruf besar/angka).
+fn kode_pemulihan_satu() -> String {
+    loop {
+        let mentah: String = laravel::str::random(32)
+            .chars()
+            .filter(|huruf| huruf.is_ascii_uppercase() || huruf.is_ascii_digit())
+            .take(domain::dua_faktor::PANJANG_KODE_PEMULIHAN)
+            .collect();
+        if mentah.len() == domain::dua_faktor::PANJANG_KODE_PEMULIHAN {
+            return domain::dua_faktor::format_kode_pemulihan(&mentah);
+        }
+    }
+}
+
+/// Buat kode pemulihan baru: teks asli (ditampilkan sekali) dan hash sandinya (disimpan).
+async fn kode_pemulihan_baru() -> Hasil<(Vec<String>, Vec<String>)> {
+    let mut asli = Vec::with_capacity(domain::dua_faktor::JUMLAH_KODE_PEMULIHAN);
+    let mut hash = Vec::with_capacity(domain::dua_faktor::JUMLAH_KODE_PEMULIHAN);
+    for _ in 0..domain::dua_faktor::JUMLAH_KODE_PEMULIHAN {
+        let kode = kode_pemulihan_satu();
+        hash.push(make(&kode).await?.into_string());
+        asli.push(kode);
+    }
+    Ok((asli, hash))
+}
+
+/// Verifikasi TOTP atau kode pemulihan; kode pemulihan yang cocok langsung
+/// dihapus dari daftar hash (sekali pakai).
+async fn periksa_kode_dua_faktor(baris: &mut TwoFactorAuthentication, kode: &str) -> Hasil<()> {
+    let kode = kode.trim();
+    if domain::totp::verifikasi_base32(&baris.secret, kode, sekarang().as_second()) {
+        return Ok(());
+    }
+    if !domain::dua_faktor::tampak_kode_pemulihan(kode) {
+        return Err(tidak_valid("Kode 2FA salah atau sudah kedaluwarsa"));
+    }
+    let kode = domain::dua_faktor::normalisasi_kode_pemulihan(kode);
+    for (posisi, hash) in baris.recovery_codes.iter().enumerate() {
+        if check(&kode, &PasswordHash::from(hash.clone())).await {
+            let mut sisa = baris.recovery_codes.to_vec();
+            sisa.remove(posisi);
+            update!(baris {
+                recovery_codes: Json(sisa)
+            })
+            .await?;
+            return Ok(());
+        }
+    }
+    Err(tidak_valid("Kode 2FA salah atau sudah kedaluwarsa"))
+}
+
+/// Aktifkan 2FA: verifikasi kode TOTP pertama, set `confirmed_at`, dan buat 8
+/// kode pemulihan (teks asli dikembalikan sekali, hash-nya disimpan).
+pub async fn aktifkan_dua_faktor(user_id: u64, kode: &str) -> Hasil<Vec<String>> {
+    let mut baris = baris_dua_faktor(user_id)
+        .await?
+        .ok_or_else(|| tidak_valid("Mulai pengaturan 2FA terlebih dahulu"))?;
+    if baris.confirmed_at.is_some() {
+        return Err(konflik("Autentikasi dua faktor sudah aktif"));
+    }
+    if !domain::totp::verifikasi_base32(&baris.secret, kode, sekarang().as_second()) {
+        return Err(tidak_valid("Kode 2FA salah atau sudah kedaluwarsa"));
+    }
+    let (asli, hash) = kode_pemulihan_baru().await?;
+    update!(baris {
+        confirmed_at: sekarang(),
+        recovery_codes: Json(hash)
+    })
+    .await?;
+    Ok(asli)
+}
+
+/// Verifikasi kode saat login (TOTP atau kode pemulihan sekali pakai).
+pub async fn verifikasi_dua_faktor(user_id: u64, kode: &str) -> Hasil<()> {
+    let mut baris = baris_dua_faktor(user_id)
+        .await?
+        .filter(|baris| baris.confirmed_at.is_some())
+        .ok_or_else(|| tidak_valid("Autentikasi dua faktor tidak aktif"))?;
+    periksa_kode_dua_faktor(&mut baris, kode).await
+}
+
+/// Nonaktifkan 2FA: wajib sandi akun (bila diatur sendiri) dan kode 2FA yang sah.
+pub async fn nonaktifkan_dua_faktor(user: &User, sandi: Option<&Password>, kode: &str) -> Hasil<()> {
+    if user.password_set {
+        let cocok = match sandi {
+            Some(sandi) => check(sandi.as_str(), &user.password).await,
+            None => false,
+        };
+        if !cocok {
+            return Err(dengan_status(401, "Password saat ini salah"));
+        }
+    }
+    let mut baris = baris_dua_faktor(user.id)
+        .await?
+        .filter(|baris| baris.confirmed_at.is_some())
+        .ok_or_else(|| tidak_valid("Autentikasi dua faktor tidak aktif"))?;
+    periksa_kode_dua_faktor(&mut baris, kode).await?;
+    TwoFactorAuthentication::query()
+        .filter(TwoFactorAuthentication::id.eq(baris.id))
+        .delete()
+        .await?;
+    Ok(())
+}
+
+/// Buat ulang kode pemulihan (kode lama tidak berlaku), setelah membuktikan kode 2FA.
+pub async fn regenerasi_kode_pemulihan(user_id: u64, kode: &str) -> Hasil<Vec<String>> {
+    let mut baris = baris_dua_faktor(user_id)
+        .await?
+        .filter(|baris| baris.confirmed_at.is_some())
+        .ok_or_else(|| tidak_valid("Autentikasi dua faktor tidak aktif"))?;
+    periksa_kode_dua_faktor(&mut baris, kode).await?;
+    let (asli, hash) = kode_pemulihan_baru().await?;
+    update!(baris {
+        recovery_codes: Json(hash)
+    })
+    .await?;
+    Ok(asli)
 }
 
 // ---------------------------------------------------------------------------

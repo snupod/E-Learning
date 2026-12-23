@@ -3,7 +3,9 @@
 //! Email difake (`mail::fake`); kode OTP diambil dari badan email palsu itu,
 //! bukan dari DB — alur persis yang dialami klien nyata.
 
-use app::modules::identitas::models::{Role, User};
+use app::modules::identitas::models::{Role, TwoFactorAuthentication, User};
+use app::modules::identitas::{actions, domain::totp};
+use laravel::db;
 use laravel::mail::{MailFake, Message};
 use laravel::model::create;
 use laravel::queue;
@@ -619,6 +621,290 @@ async fn gagal_identitas_masuk_dibatasi_throttle(app: Application) -> laravel::R
         .json(json!({ "email": user.email, "password": "salah-sandi" }))
         .await
         .assert_too_many_requests();
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Dua faktor (TOTP + kode pemulihan)
+// ---------------------------------------------------------------------------
+
+/// Kode TOTP sekarang dari rahasia base32 tersimpan.
+fn kode_totp_sekarang(rahasia: &str) -> String {
+    let bita = totp::base32_decode(rahasia).expect("rahasia base32");
+    totp::kode_totp(&bita, app::adaptor::waktu::sekarang().as_second())
+}
+
+/// Aktifkan 2FA lewat aksi langsung (alur halaman diuji terpisah); kembalikan
+/// rahasia base32 dan kode pemulihan asli sekali tampil.
+async fn aktifkan_2fa(user: &User) -> laravel::Result<(String, Vec<String>)> {
+    let siap = actions::siapkan_dua_faktor(user.id).await?;
+    let kode = kode_totp_sekarang(&siap.secret);
+    let kode_pemulihan = actions::aktifkan_dua_faktor(user.id, &kode).await?;
+    Ok((siap.secret, kode_pemulihan))
+}
+
+#[laravel::test]
+async fn alur_identitas_profil_dua_faktor_aktivasi_dan_login_totp(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+
+    // Pengaturan tertunda: secret disimpan terenkripsi, bukan plaintext.
+    app.post("/profil/2fa/siapkan").acting_as(&user).await.assert_redirect();
+    let baris = TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user.id))
+        .await?
+        .expect("baris 2FA tertunda");
+    assert!(baris.confirmed_at.is_none());
+    let rahasia = baris.secret.to_string();
+    let mentah: Option<String> = db::query!("SELECT secret FROM two_factor_authentications WHERE user_id = {user.id}")
+        .scalar::<String>()
+        .await?;
+    assert_ne!(mentah.as_deref(), Some(rahasia.as_str()));
+
+    app.get("/profil")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Profil/ProfilSaya")
+        .satisfies("dua_faktor.menunggu.secret", |secret: String| secret == rahasia)
+        .equals("dua_faktor.aktif", false);
+
+    // Kode salah tidak mengaktifkan.
+    let kode = kode_totp_sekarang(&rahasia);
+    let salah = if kode == "000000" { "111111" } else { "000000" };
+    app.post("/profil/2fa/aktifkan")
+        .acting_as(&user)
+        .from("/profil")
+        .form([("code", salah)])
+        .await
+        .assert_redirect_back_with_errors(&["code"]);
+    let baris = TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user.id))
+        .await?
+        .expect("baris tetap ada");
+    assert!(baris.confirmed_at.is_none());
+
+    // Kode benar: aktif dan kode pemulihan ditampilkan sekali lewat sesi.
+    app.post("/profil/2fa/aktifkan")
+        .acting_as(&user)
+        .from("/profil")
+        .form([("code", kode_totp_sekarang(&rahasia).as_str())])
+        .await
+        .assert_redirect()
+        .assert_session_where("kode_pemulihan", |kode: Vec<String>| kode.len() == 8);
+    let baris = TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user.id))
+        .await?
+        .expect("baris 2FA aktif");
+    assert!(baris.confirmed_at.is_some());
+
+    // Login JSON: kredensial sah belum membuat sesi; kode TOTP menyelesaikannya.
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    masuk.assert_ok().assert_json_path("two_factor", true).assert_guest();
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_totp_sekarang(&rahasia) }))
+        .await
+        .assert_ok()
+        .assert_json_path("user.email", user.email.as_str())
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_batas_percobaan(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    aktifkan_2fa(&user).await?;
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    masuk.assert_json_path("two_factor", true);
+
+    let mut respons = masuk;
+    for _ in 0..5 {
+        respons = app
+            .post("/auth/2fa")
+            .with_cookies_from(&respons)
+            .json(json!({ "code": "abcdef" }))
+            .await;
+        respons.assert_status(422);
+    }
+    // Percobaan kelima menutup sesi pending.
+    respons.assert_session_missing("dua_faktor.id");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_masuk_dua_faktor_kode_pemulihan_sekali_pakai(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let (_rahasia, kode_pemulihan) = aktifkan_2fa(&user).await?;
+
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_pemulihan[0] }))
+        .await
+        .assert_ok()
+        .assert_authenticated_as(&user);
+
+    // Kode yang sudah dipakai ditolak; kode lain masih berlaku.
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_pemulihan[0] }))
+        .await
+        .assert_status(422);
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_pemulihan[1] }))
+        .await
+        .assert_ok()
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_kedaluwarsa(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let (rahasia, _) = aktifkan_2fa(&user).await?;
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+
+    app.travel(6.minutes());
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_totp_sekarang(&rahasia) }))
+        .await
+        .assert_unauthorized()
+        .assert_see("kedaluwarsa");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_tanpa_tantangan(app: Application) -> laravel::Result<()> {
+    app.post("/auth/2fa")
+        .json(json!({ "code": "123456" }))
+        .await
+        .assert_unauthorized()
+        .assert_see("kedaluwarsa");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn gagal_identitas_masuk_dua_faktor_dibatasi_throttle(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    aktifkan_2fa(&user).await?;
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+
+    let mut respons = masuk;
+    for _ in 0..5 {
+        respons = app
+            .post("/auth/2fa")
+            .with_cookies_from(&respons)
+            .json(json!({ "code": "abcdef" }))
+            .await;
+        respons.assert_status(422);
+    }
+    app.post("/auth/2fa")
+        .with_cookies_from(&respons)
+        .json(json!({ "code": "abcdef" }))
+        .await
+        .assert_too_many_requests();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn alur_identitas_profil_dua_faktor_nonaktifkan(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", password_set: true, is_active: true }).await?;
+    let (rahasia, _) = aktifkan_2fa(&user).await?;
+
+    // Sandi salah ditolak; 2FA tetap aktif.
+    app.post("/profil/2fa/nonaktifkan")
+        .acting_as(&user)
+        .from("/profil")
+        .form([("password", "salah"), ("code", kode_totp_sekarang(&rahasia).as_str())])
+        .await
+        .assert_redirect()
+        .assert_session_has("error", "Password saat ini salah");
+    let baris = TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user.id))
+        .await?
+        .expect("2FA masih aktif");
+    assert!(baris.confirmed_at.is_some());
+
+    app.post("/profil/2fa/nonaktifkan")
+        .acting_as(&user)
+        .from("/profil")
+        .form([
+            ("password", "password"),
+            ("code", kode_totp_sekarang(&rahasia).as_str()),
+        ])
+        .await
+        .assert_redirect();
+    assert!(
+        TwoFactorAuthentication::first_where(TwoFactorAuthentication::user_id.eq(user.id))
+            .await?
+            .is_none(),
+        "baris 2FA harus terhapus"
+    );
+
+    // Tanpa 2FA, login kembali langsung membuat sesi.
+    app.post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await
+        .assert_ok()
+        .assert_json_path("user.email", user.email.as_str())
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sukses_identitas_profil_dua_faktor_regenerasi_kode_pemulihan(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password", is_active: true }).await?;
+    let (rahasia, kode_lama) = aktifkan_2fa(&user).await?;
+
+    app.post("/profil/2fa/kode-pemulihan")
+        .acting_as(&user)
+        .from("/profil")
+        .form([("code", kode_totp_sekarang(&rahasia).as_str())])
+        .await
+        .assert_redirect()
+        .assert_session_where("kode_pemulihan", |kode: Vec<String>| kode.len() == 8);
+
+    // Kode pemulihan lama tidak berlaku lagi; TOTP tetap bisa dipakai.
+    let masuk = app
+        .post("/auth/login")
+        .json(json!({ "email": user.email, "password": "password" }))
+        .await;
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_lama[0] }))
+        .await
+        .assert_status(422);
+    app.post("/auth/2fa")
+        .with_cookies_from(&masuk)
+        .json(json!({ "code": kode_totp_sekarang(&rahasia) }))
+        .await
+        .assert_ok()
+        .assert_authenticated_as(&user);
 
     Ok(())
 }

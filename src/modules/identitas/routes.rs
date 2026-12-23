@@ -49,6 +49,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/login", autentikasi::masuk)
             .middleware(Throttle::per_minute(5).bucket("identitas-masuk"));
+        route
+            .post("/2fa", autentikasi::verifikasi_dua_faktor)
+            .middleware(Throttle::per_minute(5).bucket("identitas-dua-faktor"));
         route.post("/logout", autentikasi::keluar);
         route
             .post("/sso/exchange", autentikasi::tukar_sso)

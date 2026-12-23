@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::super::actions::{self, HasilAkhir};
 use super::super::domain;
 use super::super::models::User;
+use super::dua_faktor;
 use crate::config::identitas::Identitas;
 
 const COOKIE_NONCE_GOOGLE: &str = "lms_google_nonce";
@@ -28,8 +29,9 @@ pub struct Masuk {
 }
 
 /// POST masuk: periksa kredensial lewat guard, tolak akun nonaktif (urutan lama),
-/// lalu buat sesi.
-pub async fn masuk(auth: Auth<User>, Valid(form): Valid<Masuk>) -> laravel::Result<Json<Value>> {
+/// lalu buat sesi. Akun ber-2FA belum masuk: tantangan disimpan di sesi dan klien
+/// harus mengirim kode lewat [`verifikasi_dua_faktor`].
+pub async fn masuk(auth: Auth<User>, session: Session, Valid(form): Valid<Masuk>) -> laravel::Result<Json<Value>> {
     let Some(user) = auth.validate(&form.email, &form.password).await? else {
         return Err(laravel::abort_with(401, "Email atau password salah"));
     };
@@ -42,6 +44,10 @@ pub async fn masuk(auth: Auth<User>, Valid(form): Valid<Masuk>) -> laravel::Resu
             return Err(laravel::abort_with(401, "Email atau password salah"));
         }
     }
+    if actions::dua_faktor_aktif(user.id).await? {
+        dua_faktor::mulai(&session, user.id, form.remember);
+        return Ok(Json(json!({ "two_factor": true })));
+    }
     auth.login(&user).remember(form.remember).await?;
     Ok(Json(json!({ "user": actions::aman(&user) })))
 }
@@ -50,6 +56,54 @@ pub async fn masuk(auth: Auth<User>, Valid(form): Valid<Masuk>) -> laravel::Resu
 pub async fn keluar(auth: Auth<User>) -> laravel::Result<Json<Value>> {
     auth.logout().await?;
     Ok(Json(json!({ "success": true })))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DuaFaktor {
+    #[validate(required, max_length(20))]
+    pub code: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct KodeDuaFaktor {
+    #[validate(required, max_length(20))]
+    pub code: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NonaktifkanDuaFaktor {
+    pub password: Option<Password>,
+    #[validate(required, max_length(20))]
+    pub code: String,
+}
+
+/// POST `/auth/2fa`: lanjutkan tantangan yang dimulai [`masuk`] dengan kode TOTP
+/// atau kode pemulihan. Sesi pending ditutup setelah batas percobaan.
+pub async fn verifikasi_dua_faktor(
+    auth: Auth<User>,
+    session: Session,
+    Valid(form): Valid<DuaFaktor>,
+) -> laravel::Result<Json<Value>> {
+    let Some(tantangan) = dua_faktor::ambil(&session) else {
+        return Err(laravel::abort_with(
+            401,
+            "Sesi verifikasi 2FA kedaluwarsa. Silakan masuk lagi.",
+        ));
+    };
+    if let Err(galat) = actions::verifikasi_dua_faktor(tantangan.user_id, &form.code).await {
+        dua_faktor::catat_gagal(&session);
+        return Err(galat);
+    }
+    let user = User::find(tantangan.user_id)
+        .await?
+        .filter(|user| user.is_active)
+        .ok_or_else(|| laravel::abort_with(401, "Sesi verifikasi 2FA tidak valid. Silakan masuk lagi."))?;
+    auth.login(&user).remember(tantangan.ingat).await?;
+    dua_faktor::bersihkan(&session);
+    Ok(Json(json!({ "user": actions::aman(&user) })))
 }
 
 #[laravel::input]
