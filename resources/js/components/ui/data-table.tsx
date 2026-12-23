@@ -268,6 +268,18 @@ export function DataTable<T>({
                                     ))}
                                 </tr>
                             ))}
+                            {processed.length === 0 && (
+                                <tr>
+                                    <td
+                                        colSpan={columns.length}
+                                        className="px-5 py-10 text-center font-mono text-xs text-[#556475]"
+                                    >
+                                        {rows.length > 0 && total === 0
+                                            ? 'Tidak ada data yang cocok dengan pencarian.'
+                                            : emptyMessage}
+                                    </td>
+                                </tr>
+                            )}
                         </tbody>
                     </table>
                 </div>
