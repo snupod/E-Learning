@@ -202,7 +202,7 @@ export function DataTable<T>({
         return (
             <div className="max-w-full min-w-0">
                 <div
-                    className="relative max-w-full overflow-x-auto overscroll-x-contain"
+                    className="scroll-thin relative max-w-full overflow-x-auto overscroll-x-contain"
                     tabIndex={0}
                     role="region"
                     aria-label="Tabel data, geser untuk melihat kolom lainnya"
@@ -382,7 +382,7 @@ export function DataTable<T>({
 
             {/* Tabel */}
             <div
-                className="relative max-w-full overflow-x-auto overscroll-x-contain"
+                className="scroll-thin relative max-w-full overflow-x-auto overscroll-x-contain"
                 tabIndex={0}
                 role="region"
                 aria-label="Tabel data, geser untuk melihat kolom lainnya"

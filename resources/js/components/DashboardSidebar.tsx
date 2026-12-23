@@ -63,7 +63,7 @@ export function DashboardSidebar({
                     </div>
                 )}
 
-                <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pt-2 pb-3">
+                <nav className="scroll-thin flex-1 space-y-0.5 overflow-y-auto px-3 pt-2 pb-3">
                     {items.map((item, i) => {
                         const prev = items[i - 1];
                         const showHeader = Boolean(item.group) && item.group !== prev?.group;
@@ -137,7 +137,10 @@ export function DashboardSidebar({
 
             {/* Versi mobile: bilah tab horizontal yang bisa digeser. */}
             <div className="sticky top-0 z-30 flex w-full min-w-0 items-center gap-2 border-b border-[#e6e3f1] bg-white px-4 py-3 lg:hidden">
-                <nav aria-label={caption} className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain">
+                <nav
+                    aria-label={caption}
+                    className="scroll-thin flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain"
+                >
                     {items.map((item) => {
                         const active = activeKey === item.key;
                         const badge = item.badgeSumber === 'pertanyaan-belum-dijawab' ? jumlahBelumDijawab : null;

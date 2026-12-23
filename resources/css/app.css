@@ -12,3 +12,56 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
 }
+
+/* Scrollbar tipis seperti aplikasi lama, menggantikan bawaan browser yang
+   tebal dengan panah (paling terlihat di tampilan mobile). */
+html {
+    scrollbar-width: thin;
+    scrollbar-color: #d4dced transparent;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+    background: #f5f7fa;
+}
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
+    background: #d4dced;
+    border: 2px solid #f5f7fa;
+    border-radius: 9999px;
+}
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover {
+    background: #556475;
+}
+
+/* Area gulir di dalam komponen (tabel, navigasi mobile). */
+.scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #d4dced transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+    background: #d4dced;
+    border-radius: 9999px;
+}
+.scroll-thin::-webkit-scrollbar-thumb:hover {
+    background: #556475;
+}
+
+.scrollbar-none {
+    scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+    display: none;
+}
