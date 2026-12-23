@@ -3,18 +3,20 @@ use laravel::http::{Next, Request, Response, middleware};
 
 use crate::modules::identitas::models::{Role, User};
 
-/// Peran minimum yang boleh melewati guard: `Mentor` menerima mentor dan
-/// admin, `Admin` hanya admin.
+/// Peran minimum yang boleh melewati guard: `Mentor` menerima mentor, pembuat
+/// kursus, dan admin; `Penulis` menerima penulis dan admin; `Admin` hanya admin.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PeranMinimum {
     Mentor,
+    Penulis,
     Admin,
 }
 
 impl PeranMinimum {
     fn terpenuhi(self, role: Role) -> bool {
         match self {
-            Self::Mentor => matches!(role, Role::Mentor | Role::Admin),
+            Self::Mentor => matches!(role, Role::Mentor | Role::Creator | Role::Admin),
+            Self::Penulis => matches!(role, Role::Writer | Role::Admin),
             Self::Admin => role == Role::Admin,
         }
     }

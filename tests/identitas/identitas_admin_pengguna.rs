@@ -8,6 +8,8 @@ use app::modules::identitas::models::Role;
 #[test]
 fn alur_identitas_admin_pengguna() {
     assert!(peran_boleh_dibuat_admin("mentor"));
+    assert!(peran_boleh_dibuat_admin("writer"));
+    assert!(peran_boleh_dibuat_admin("creator"));
     assert!(peran_valid("student"));
     assert_eq!(normalisasi_pagiasi(Some(2), Some(50)), (2, 50));
 }
@@ -17,12 +19,16 @@ fn sukses_identitas_admin_pengguna() {
     // Teks enum model sama dengan konstanta domain (satu kebenaran untuk API & DB).
     assert_eq!(Role::Student.sebagai_str(), "student");
     assert_eq!(Role::Mentor.sebagai_str(), "mentor");
+    assert_eq!(Role::Writer.sebagai_str(), "writer");
+    assert_eq!(Role::Creator.sebagai_str(), "creator");
     assert_eq!(Role::Admin.sebagai_str(), "admin");
     assert_eq!(
         serde_json::to_string(&Role::Admin).expect("serialisasi peran"),
         "\"admin\""
     );
     assert_eq!(Role::dari_str("mentor"), Some(Role::Mentor));
+    assert_eq!(Role::dari_str("writer"), Some(Role::Writer));
+    assert_eq!(Role::dari_str("creator"), Some(Role::Creator));
     assert_eq!(Role::dari_str("direktur"), None);
     assert!(pencarian_valid(&"a".repeat(80)));
 }

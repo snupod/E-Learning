@@ -6,10 +6,12 @@ import { Button } from '../../components/ui/button';
 import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Dialog } from '../../components/ui/dialog';
 import { Input, Label } from '../../components/ui/input';
+import { LABEL_PERAN } from '../../lib/panel-nav';
 import { toast } from '../../lib/toast';
 import { formatTanggal } from '../../lib/utils';
+import type { AuthUser } from '../../types';
 
-type Role = 'student' | 'mentor' | 'admin';
+type Role = AuthUser['role'];
 
 interface PenggunaAman {
     id: number;
@@ -30,8 +32,6 @@ interface PenggunaProps {
 
 const selectClass =
     'h-11 w-full min-w-0 cursor-pointer appearance-none rounded-lg border border-[#d4dced] bg-white px-3.5 text-base outline-none transition hover:border-[#2f57ef] focus:border-[#2f57ef] focus:ring-2 focus:ring-[#2f57ef]/40 sm:text-[15px]';
-
-const ROLE_LABEL: Record<Role, string> = { student: 'Peserta', mentor: 'Mentor', admin: 'Admin' };
 
 /** Inisial avatar: huruf pertama dari 2 kata pertama nama (port lama). */
 function userInitials(name: string): string {
@@ -86,7 +86,7 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
         router.patch(`/admin/pengguna/${id}`, body, {
             preserveScroll: true,
             onSuccess: () => {
-                if (body.role) toast.success(`Peran ${nama} diubah menjadi ${ROLE_LABEL[body.role]}.`);
+                if (body.role) toast.success(`Peran ${nama} diubah menjadi ${LABEL_PERAN[body.role]}.`);
             },
         });
     };
@@ -96,7 +96,7 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
         void confirmDialog({
             title: `Ubah peran "${u.name}"?`,
             message:
-                `Peran akan diubah dari ${ROLE_LABEL[u.role]} menjadi ${ROLE_LABEL[next]}. ` +
+                `Peran akan diubah dari ${LABEL_PERAN[u.role]} menjadi ${LABEL_PERAN[next]}. ` +
                 (next === 'admin'
                     ? 'Peran Admin memberi akses penuh ke seluruh data aplikasi.'
                     : 'Hak akses menyesuaikan peran baru.'),
@@ -216,8 +216,10 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                             value={buat.data.role}
                             onChange={(event) => buat.setData('role', event.target.value)}
                         >
-                            <option value="student">{ROLE_LABEL.student}</option>
-                            <option value="mentor">{ROLE_LABEL.mentor}</option>
+                            <option value="student">{LABEL_PERAN.student}</option>
+                            <option value="mentor">{LABEL_PERAN.mentor}</option>
+                            <option value="writer">{LABEL_PERAN.writer}</option>
+                            <option value="creator">{LABEL_PERAN.creator}</option>
                         </select>
                         {buat.errors.role && (
                             <p role="alert" className="mt-1 text-sm text-red-600">
@@ -267,9 +269,11 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                             onChange={(event) => filter.setData('role', event.target.value)}
                         >
                             <option value="">Semua Peran</option>
-                            <option value="student">{ROLE_LABEL.student}</option>
-                            <option value="mentor">{ROLE_LABEL.mentor}</option>
-                            <option value="admin">{ROLE_LABEL.admin}</option>
+                            <option value="student">{LABEL_PERAN.student}</option>
+                            <option value="mentor">{LABEL_PERAN.mentor}</option>
+                            <option value="writer">{LABEL_PERAN.writer}</option>
+                            <option value="creator">{LABEL_PERAN.creator}</option>
+                            <option value="admin">{LABEL_PERAN.admin}</option>
                         </select>
                     </div>
                     <Button type="submit" variant="outline">
@@ -326,9 +330,11 @@ export default function Pengguna({ pengguna, filters }: PenggunaProps) {
                                         value={u.role}
                                         onChange={(event) => ubahPeran(u, event.target.value as Role)}
                                     >
-                                        <option value="student">{ROLE_LABEL.student}</option>
-                                        <option value="mentor">{ROLE_LABEL.mentor}</option>
-                                        <option value="admin">{ROLE_LABEL.admin}</option>
+                                        <option value="student">{LABEL_PERAN.student}</option>
+                                        <option value="mentor">{LABEL_PERAN.mentor}</option>
+                                        <option value="writer">{LABEL_PERAN.writer}</option>
+                                        <option value="creator">{LABEL_PERAN.creator}</option>
+                                        <option value="admin">{LABEL_PERAN.admin}</option>
                                     </select>
                                 </td>
                                 <td className="px-6 py-3 text-center">

@@ -436,6 +436,46 @@ async fn sukses_katalog_artikel_admin_bukan_penulis_tetap_boleh_ubah_hapus(app: 
 }
 
 #[laravel::test]
+async fn sukses_katalog_artikel_penulis_bisa_buat_ubah_hapus(app: Application) -> laravel::Result<()> {
+    let penulis = create!(User::factory() { password: "password", is_active: true, role: Role::Writer }).await?;
+    let login = masuk(&app, &penulis).await;
+
+    let buat = app
+        .post("/api/admin/articles")
+        .with_cookies_from(&login)
+        .json(json!({
+            "title": "Artikel Penulis Baru",
+            "content": "Isi artikel penulis baru yang lengkap.",
+        }))
+        .await;
+    buat.assert_ok().assert_json_path("title", "Artikel Penulis Baru");
+    let article_id = buat.json()["id"].as_u64().expect("article.id wajib ada");
+
+    app.get("/api/admin/articles")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_see("Artikel Penulis Baru");
+
+    app.patch(format!("/api/admin/articles/{article_id}"))
+        .with_cookies_from(&login)
+        .json(json!({ "status": "published" }))
+        .await
+        .assert_ok()
+        .assert_json_path("status", "published");
+
+    app.delete(format!("/api/admin/articles/{article_id}"))
+        .with_cookies_from(&login)
+        .await
+        .assert_ok();
+
+    app.assert_database_missing("articles", json!({ "id": article_id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn gagal_katalog_tanpa_sesi_validasi_dan_slug_404(app: Application) -> laravel::Result<()> {
     // Rute mentor/admin grup api tanpa sesi: 401.
     app.get("/api/mentor/courses").await.assert_unauthorized();

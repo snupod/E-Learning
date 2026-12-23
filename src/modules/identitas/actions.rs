@@ -1257,11 +1257,12 @@ pub async fn ekspor_pengguna_csv(role: Option<Role>, kata: Option<&str>) -> Hasi
     Ok(domain::akun::buat_csv(&baris))
 }
 
-/// Admin membuat akun (paritas `adminCreateUser` lama): peran hanya student/mentor.
+/// Admin membuat akun (paritas `adminCreateUser` lama): peran yang boleh dibuat
+/// ditentukan `domain::akun::peran_boleh_dibuat_admin`.
 /// Pencatatan audit lama adalah milik modul pengaturan — integrasi koordinator (event).
 pub async fn buat_pengguna_admin(name: &str, email: &str, password: &Password, role: Role) -> Hasil<PenggunaAman> {
     if !domain::akun::peran_boleh_dibuat_admin(role.sebagai_str()) {
-        return Err(tidak_valid("Peran harus student atau mentor"));
+        return Err(tidak_valid("Peran tidak valid untuk dibuat admin"));
     }
     let email = domain::akun::normalisasi_email(email);
     let name = validasi_nama(name)?;

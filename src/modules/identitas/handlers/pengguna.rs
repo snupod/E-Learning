@@ -96,11 +96,11 @@ pub struct BuatPengguna {
     #[validate(required, password)]
     pub password: Password,
     #[serde(default = "peran_bawaan")]
-    #[validate(one_of(["student", "mentor"]))]
+    #[validate(one_of(["student", "mentor", "writer", "creator"]))]
     pub role: String,
 }
 
-/// POST buat akun oleh admin (peran student/mentor; bawaan mentor, paritas lama).
+/// POST buat akun oleh admin (peran student/mentor/writer/creator; bawaan mentor, paritas lama).
 pub async fn buat_pengguna(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<BuatPengguna>,
@@ -123,7 +123,7 @@ pub async fn buat_pengguna(
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UbahPengguna {
-    #[validate(one_of(["student", "mentor", "admin"]))]
+    #[validate(one_of(["student", "mentor", "writer", "creator", "admin"]))]
     pub role: Sometimes<String>,
     pub is_active: Sometimes<bool>,
 }

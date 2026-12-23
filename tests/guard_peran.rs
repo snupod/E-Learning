@@ -135,6 +135,86 @@ async fn mentor_lolos_guard_mentor_tetapi_ditolak_di_admin(app: Application) -> 
 }
 
 #[laravel::test]
+async fn penulis_lolos_guard_artikel_tetapi_ditolak_di_admin_lain_dan_mentor(app: Application) -> laravel::Result<()> {
+    let penulis = pengguna(Role::Writer).await?;
+    let login = masuk_cookie(&app, &penulis).await;
+
+    // Artikel: guard Penulis menerima penulis di web dan API.
+    app.get("/admin/artikel")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Artikel")
+        .has("articles");
+    app.get("/api/admin/articles")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok();
+
+    // Admin lain (pengguna, kupon, pembayaran) tetap tertutup.
+    app.get("/admin").with_cookies_from(&login).await.assert_forbidden();
+    app.get("/admin/pengguna")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+    app.get("/admin/kupon")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+    app.get("/api/admin/payments")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+
+    // Guard mentor tidak menerima penulis.
+    app.get("/mentor").with_cookies_from(&login).await.assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pembuat_kursus_lolos_guard_mentor_tetapi_ditolak_di_admin(app: Application) -> laravel::Result<()> {
+    let pembuat = pengguna(Role::Creator).await?;
+    let login = masuk_cookie(&app, &pembuat).await;
+
+    // Panel kursus: guard Mentor menerima pembuat kursus.
+    app.get("/mentor")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Mentor/Dashboard")
+        .has("stats");
+    app.get("/mentor/kursus").with_cookies_from(&login).await.assert_ok();
+    app.get("/api/mentor/courses")
+        .with_cookies_from(&login)
+        .await
+        .assert_ok();
+
+    // Admin tetap tertutup untuk pembuat kursus.
+    app.get("/admin").with_cookies_from(&login).await.assert_forbidden();
+    app.get("/admin/pengguna")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+    app.get("/admin/artikel")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+    app.get("/api/admin/courses")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+    app.get("/api/admin/articles")
+        .with_cookies_from(&login)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn admin_lolos_guard_admin_dan_mentor(app: Application) -> laravel::Result<()> {
     let admin = pengguna(Role::Admin).await?;
     let login = masuk_cookie(&app, &admin).await;

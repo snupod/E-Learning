@@ -1,8 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
-import { BookOpen, GraduationCap, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { BookOpen, GraduationCap, LayoutDashboard, LogOut, Newspaper, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { AuthUser } from '../types';
+import { LABEL_PERAN, panelPeran } from '../lib/panel-nav';
 import { mediaSrc } from '../lib/utils';
 import {
     DropdownMenu,
@@ -16,15 +17,15 @@ import {
 /**
  * Port disederhanakan dari apps/web/src/components/UserMenu.tsx:
  * tema gelap + AccountDialog (store lama) dibuang; navigasi/panel/keluar
- * kini lewat Inertia (`/belajar`, `/mentor`, `/admin`, `/profil`, POST `/logout`).
- * POST `/logout` adalah handler web identitas gelombang auth berikutnya.
+ * kini lewat Inertia (`/belajar`, `/mentor`, `/admin/artikel`, `/admin`, `/profil`,
+ * POST `/logout`). POST `/logout` adalah handler web identitas gelombang auth berikutnya.
  */
 export function UserMenuDropdown({ user, trigger }: { user: AuthUser; trigger: ReactNode }) {
     const initials = user.name.slice(0, 2).toUpperCase();
     const { url } = usePage();
+    const panel = panelPeran(user.role);
     // Tautan panel disembunyikan saat sudah berada di panel itu.
-    const diPanelAdmin = url.startsWith('/admin');
-    const diPanelMentor = url.startsWith('/mentor');
+    const diPanel = panel !== null && url.startsWith(panel.href);
 
     return (
         <DropdownMenu>
@@ -58,17 +59,19 @@ export function UserMenuDropdown({ user, trigger }: { user: AuthUser; trigger: R
                 <DropdownMenuItem onSelect={() => router.visit('/profil')}>
                     <UserRound /> Profil Saya
                     <span className="ml-auto font-mono text-[9px] tracking-widest text-[#556475] uppercase">
-                        {user.role === 'student' ? 'Siswa' : user.role}
+                        {LABEL_PERAN[user.role]}
                     </span>
                 </DropdownMenuItem>
-                {user.role === 'mentor' && !diPanelMentor && (
-                    <DropdownMenuItem onSelect={() => router.visit('/mentor')}>
-                        <GraduationCap /> Buka Panel Instructor
-                    </DropdownMenuItem>
-                )}
-                {user.role === 'admin' && !diPanelAdmin && (
-                    <DropdownMenuItem onSelect={() => router.visit('/admin')}>
-                        <LayoutDashboard /> Buka Panel Admin
+                {panel && user.role !== 'student' && !diPanel && (
+                    <DropdownMenuItem onSelect={() => router.visit(panel.href)}>
+                        {user.role === 'admin' ? (
+                            <LayoutDashboard />
+                        ) : user.role === 'writer' ? (
+                            <Newspaper />
+                        ) : (
+                            <GraduationCap />
+                        )}
+                        Buka {panel.label}
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />

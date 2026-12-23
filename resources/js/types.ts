@@ -10,7 +10,7 @@ export interface AuthUser {
     id: number;
     name: string;
     email: string;
-    role: 'student' | 'mentor' | 'admin';
+    role: 'student' | 'mentor' | 'creator' | 'writer' | 'admin';
     /** Kosong di DB menjadi `null` di props. */
     avatarUrl: string | null;
 }

@@ -5,7 +5,7 @@
 //! Rute `routes_halaman` identitas/pengaturan didaftarkan integrator ke grup
 //! web; test ini menargetkan URL halaman tersebut apa adanya.
 
-use app::modules::identitas::models::User;
+use app::modules::identitas::models::{Role, User};
 use app::modules::identitas::{actions, domain::totp};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -47,6 +47,36 @@ async fn login_kredensial_salah_redirect_back_dengan_error_sesi(app: Application
         .await
         .assert_redirect_back_with_errors(&["email"])
         .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_web_mengarahkan_panel_per_peran_lama(app: Application) -> laravel::Result<()> {
+    for (role, tujuan) in [
+        (Role::Student, "/belajar"),
+        (Role::Mentor, "/mentor"),
+        (Role::Admin, "/admin"),
+    ] {
+        let user = create!(User::factory() { password: "password", is_active: true, role }).await?;
+        app.post("/login")
+            .form([("email", user.email.as_str()), ("password", "password")])
+            .await
+            .assert_redirect_to(tujuan);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_web_mengarahkan_panel_per_peran_baru(app: Application) -> laravel::Result<()> {
+    for (role, tujuan) in [(Role::Writer, "/admin/artikel"), (Role::Creator, "/mentor")] {
+        let user = create!(User::factory() { password: "password", is_active: true, role }).await?;
+        app.post("/login")
+            .form([("email", user.email.as_str()), ("password", "password")])
+            .await
+            .assert_redirect_to(tujuan);
+    }
 
     Ok(())
 }

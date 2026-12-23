@@ -3,6 +3,7 @@ import { ChevronDown, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn, mediaSrc } from '../lib/utils';
+import { panelPeran } from '../lib/panel-nav';
 import type { PageProps } from '../types';
 import { NotificationCenter } from './NotificationCenter';
 import { UserMenuDropdown } from './UserMenu';
@@ -60,12 +61,9 @@ export function Header() {
         };
     }, [mobileOpen]);
 
-    const panelLink = user
-        ? {
-              label: 'Panel Saya',
-              to: user.role === 'admin' ? '/admin' : user.role === 'mentor' ? '/mentor' : '/belajar',
-          }
-        : null;
+    const panel = user ? panelPeran(user.role) : null;
+    // Tautan panel disembunyikan saat sudah berada di panel itu.
+    const panelLink = panel && !isActive(url, panel.href) ? panel : null;
 
     return (
         <header
@@ -204,7 +202,7 @@ export function Header() {
                         Artikel
                     </Link>
                     {panelLink && (
-                        <Link href={panelLink.to} onClick={() => setMobileOpen(false)}>
+                        <Link href={panelLink.href} onClick={() => setMobileOpen(false)}>
                             {panelLink.label}
                         </Link>
                     )}
