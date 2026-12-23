@@ -309,6 +309,34 @@ async fn sukses_identitas_admin_buat_dan_ubah_user(app: Application) -> laravel:
 }
 
 #[laravel::test]
+async fn sukses_identitas_admin_buat_user_peran_penulis_dan_pembuat(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
+
+    for (role, email) in [
+        ("writer", "penulis.batch@uji.test"),
+        ("creator", "pembuat.batch@uji.test"),
+    ] {
+        let buat = app
+            .post("/users")
+            .acting_as(&admin)
+            .json(json!({
+                "name": format!("Akun {role}"),
+                "email": email,
+                "password": "rahasia123",
+                "role": role,
+            }))
+            .await;
+        buat.assert_ok().assert_json_path("role", role);
+        let target_id = buat.json()["id"].as_u64().expect("respons wajib membawa id pengguna");
+        app.assert_database_has("users", json!({ "id": target_id, "role": role }))
+            .await;
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn gagal_identitas_admin_oleh_nonadmin_403(app: Application) -> laravel::Result<()> {
     let student = create!(User::factory() { password: "password", is_active: true }).await?;
 

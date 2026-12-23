@@ -48,7 +48,8 @@ fn jalur_aman(url: &str) -> Option<String> {
 }
 
 /// Tujuan sesudah masuk: halaman intended bila ada & aman, selain itu per peran
-/// (paritas `dashboardFor` lama: student `/belajar`, mentor `/mentor`, admin `/admin`).
+/// (paritas `dashboardFor` lama: student `/belajar`, mentor `/mentor`, admin `/admin`;
+/// pembuat kursus ikut panel mentor, penulis ke panel artikel).
 fn tujuan_masuk(request: &Request, user: &User) -> Redirect {
     if let Ok(session) = request.session()
         && let Some(url) = session.pull::<String>(KUNCI_INTENDED)
@@ -58,7 +59,8 @@ fn tujuan_masuk(request: &Request, user: &User) -> Redirect {
     }
     Redirect::to(match user.role {
         Role::Student => "/belajar",
-        Role::Mentor => "/mentor",
+        Role::Mentor | Role::Creator => "/mentor",
+        Role::Writer => "/admin/artikel",
         Role::Admin => "/admin",
     })
 }
@@ -459,7 +461,7 @@ pub async fn ekspor_pengguna_web(
         .with_header("content-disposition", "attachment; filename=\"users.csv\""))
 }
 
-/// POST /admin/pengguna (admin) — buat akun student/mentor.
+/// POST /admin/pengguna (admin) — buat akun student/mentor/writer/creator.
 pub async fn buat_pengguna_web(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<BuatPengguna>,

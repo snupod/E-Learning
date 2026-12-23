@@ -21,16 +21,22 @@ pub enum Role {
     Student,
     /// Mentor/pengajar — dibuat oleh admin atau seeder.
     Mentor,
+    /// Pembuat kursus — setara mentor untuk panel kursus.
+    Creator,
+    /// Penulis artikel — hanya panel artikel.
+    Writer,
     /// Pengelola — dibuat lewat seeder, bukan formulir.
     Admin,
 }
 
 impl Role {
-    /// Teks peran di basis data/API (`"student"`, `"mentor"`, `"admin"`).
+    /// Teks peran di basis data/API (`"student"`, `"mentor"`, `"creator"`, `"writer"`, `"admin"`).
     pub fn sebagai_str(&self) -> &'static str {
         match self {
             Self::Student => super::super::domain::akun::PERAN_SISWA,
             Self::Mentor => super::super::domain::akun::PERAN_MENTOR,
+            Self::Creator => super::super::domain::akun::PERAN_PEMBUAT,
+            Self::Writer => super::super::domain::akun::PERAN_PENULIS,
             Self::Admin => super::super::domain::akun::PERAN_ADMIN,
         }
     }
@@ -40,6 +46,8 @@ impl Role {
         match teks {
             super::super::domain::akun::PERAN_SISWA => Some(Self::Student),
             super::super::domain::akun::PERAN_MENTOR => Some(Self::Mentor),
+            super::super::domain::akun::PERAN_PEMBUAT => Some(Self::Creator),
+            super::super::domain::akun::PERAN_PENULIS => Some(Self::Writer),
             super::super::domain::akun::PERAN_ADMIN => Some(Self::Admin),
             _ => None,
         }

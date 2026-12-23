@@ -92,18 +92,22 @@ pub fn routes(route: &mut Router) {
             route.post("/admin/courses/{course}/reject", course_submissions::reject);
             route.post("/admin/courses/{course}/featured", course_submissions::featured);
 
-            // Admin: artikel
+            // Admin: kupon
+            route.get("/admin/coupons", coupons::admin_index);
+            route.post("/admin/coupons", coupons::admin_store);
+            route.patch("/admin/coupons/{coupon}", coupons::admin_update);
+            route.delete("/admin/coupons/{coupon}", coupons::admin_destroy);
+        });
+
+    // Penulis (wajib masuk): artikel; admin tetap diterima guard `Penulis`.
+    route
+        .middleware((Authenticate, require_role(PeranMinimum::Penulis)))
+        .group(|route| {
             route.get("/admin/articles", articles::admin_index);
             route.get("/admin/articles/by-slug/{slug}", articles::admin_show_slug);
             route.get("/admin/articles/{article}", articles::admin_show);
             route.post("/admin/articles", articles::store);
             route.patch("/admin/articles/{article}", articles::update);
             route.delete("/admin/articles/{article}", articles::destroy);
-
-            // Admin: kupon
-            route.get("/admin/coupons", coupons::admin_index);
-            route.post("/admin/coupons", coupons::admin_store);
-            route.patch("/admin/coupons/{coupon}", coupons::admin_update);
-            route.delete("/admin/coupons/{coupon}", coupons::admin_destroy);
         });
 }

@@ -198,6 +198,55 @@ async fn sukses_katalog_web_admin_kupon_daftar_buat_ubah_hapus(app: Application)
 }
 
 #[laravel::test]
+async fn sukses_katalog_web_artikel_penulis_bisa_kelola(app: Application) -> laravel::Result<()> {
+    let penulis = create!(User::factory() { password: "password", is_active: true, role: Role::Writer }).await?;
+
+    app.get("/admin/artikel")
+        .acting_as(&penulis)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Artikel")
+        .has("articles");
+
+    app.get("/admin/artikel/baru")
+        .acting_as(&penulis)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/ArtikelEditor");
+
+    app.post("/admin/artikel")
+        .acting_as(&penulis)
+        .form([
+            ("title", "Artikel Web Penulis"),
+            ("excerpt", "Ringkasan artikel web penulis"),
+            ("content", "<p>Isi artikel web penulis.</p>"),
+        ])
+        .await
+        .assert_redirect();
+
+    let artikel = Article::query()
+        .filter(Article::title.eq("Artikel Web Penulis"))
+        .first()
+        .await?
+        .expect("artikel penulis harus tersimpan");
+
+    app.get(format!("/admin/artikel/{}", artikel.id))
+        .acting_as(&penulis)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/ArtikelEditor")
+        .equals("article.title", "Artikel Web Penulis");
+
+    // Rute admin lain tetap tertutup untuk penulis.
+    app.get("/admin/kupon").acting_as(&penulis).await.assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn sukses_katalog_web_pratinjau_artikel_draf_hanya_admin(app: Application) -> laravel::Result<()> {
     let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
     let siswa = create!(User::factory() { password: "password", is_active: true }).await?;

@@ -91,9 +91,32 @@ const ADMIN: PanelNavItem[] = [
     { key: 'audit', label: 'Audit Log', href: '/admin/audit-logs', icon: ScrollText, group: 'Sistem' },
 ];
 
+const PENULIS: PanelNavItem[] = [
+    { key: 'artikel', label: 'Artikel', href: '/admin/artikel', icon: Newspaper, group: 'Konten' },
+];
+
+/** Label tampilan peran (UI lama: student = "Peserta"). */
+export const LABEL_PERAN: Record<AuthUser['role'], string> = {
+    student: 'Peserta',
+    mentor: 'Mentor',
+    creator: 'Pembuat Kursus',
+    writer: 'Penulis',
+    admin: 'Admin',
+};
+
+/** Tautan panel per peran untuk Header dan menu akun. */
+export function panelPeran(role: AuthUser['role'] | undefined): { label: string; href: string } | null {
+    if (role === 'admin') return { label: 'Panel Admin', href: '/admin' };
+    if (role === 'writer') return { label: 'Panel Penulis', href: '/admin/artikel' };
+    if (role === 'creator' || role === 'mentor') return { label: 'Panel Mentor', href: '/mentor' };
+    if (role === 'student') return { label: 'Panel Siswa', href: '/belajar' };
+    return null;
+}
+
 export function navPanel(role: AuthUser['role'] | undefined): PanelNav {
     if (role === 'admin') return { caption: 'Panel Admin', items: ADMIN };
-    if (role === 'mentor') return { caption: 'Panel Mentor', items: MENTOR };
+    if (role === 'writer') return { caption: 'Panel Penulis', items: PENULIS };
+    if (role === 'creator' || role === 'mentor') return { caption: 'Panel Mentor', items: MENTOR };
     return { caption: 'Panel Siswa', items: SISWA };
 }
 

@@ -50,12 +50,23 @@ fn pelaku_peran(user: &User) -> Pelaku {
 }
 
 fn mentor_saja(user: &User) -> laravel::Result<()> {
-    if matches!(user.role, Role::Mentor | Role::Admin) {
+    if matches!(user.role, Role::Mentor | Role::Creator | Role::Admin) {
         Ok(())
     } else {
         Err(ke_galat_framework(Galat::baru(
             JenisGalat::TidakBerizin,
             "Khusus mentor",
+        )))
+    }
+}
+
+fn penulis_saja(user: &User) -> laravel::Result<()> {
+    if matches!(user.role, Role::Writer | Role::Admin) {
+        Ok(())
+    } else {
+        Err(ke_galat_framework(Galat::baru(
+            JenisGalat::TidakBerizin,
+            "Khusus penulis",
         )))
     }
 }
@@ -911,7 +922,7 @@ pub async fn admin_kategori(user: Authenticated<User>) -> laravel::Result<Page> 
 
 pub async fn admin_artikel(user: Authenticated<User>, Query(saringan): Query<LimitQuery>) -> laravel::Result<Page> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     let page = actions::daftar_artikel_admin(saringan.limit.unwrap_or(50))
         .await
         .map_err(ke_galat_framework)?;
@@ -1002,7 +1013,7 @@ pub async fn admin_kupon(user: Authenticated<User>) -> laravel::Result<Page> {
 
 pub async fn admin_artikel_baru(user: Authenticated<User>) -> laravel::Result<Page> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     Ok(inertia::render(
         "Admin/ArtikelEditor",
         props! {
@@ -1013,7 +1024,7 @@ pub async fn admin_artikel_baru(user: Authenticated<User>) -> laravel::Result<Pa
 
 pub async fn admin_artikel_edit(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     let article = actions::ambil_artikel(id).await.map_err(ke_galat_framework)?;
     Ok(inertia::render(
         "Admin/ArtikelEditor",
@@ -1652,7 +1663,7 @@ pub async fn kategori_destroy(
 
 pub async fn artikel_store(user: Authenticated<User>, Valid(input): Valid<SimpanArtikel>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     match actions::buat_artikel(
         me.id,
         actions::ArtikelBaru {
@@ -1680,7 +1691,7 @@ pub async fn artikel_update(
     Valid(input): Valid<UbahArtikel>,
 ) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::update).await?;
     match actions::ubah_artikel(
         id,
@@ -1701,7 +1712,7 @@ pub async fn artikel_update(
 
 pub async fn artikel_destroy(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
     let Authenticated(me) = user;
-    admin_saja(&me)?;
+    penulis_saja(&me)?;
     pastikan_kepemilikan_artikel(&me, id, ArticlePolicy::delete).await?;
     match actions::hapus_artikel(id).await {
         Ok(()) => Ok(Redirect::to("/admin/artikel").with("success", "Artikel dihapus.")),
@@ -1771,6 +1782,11 @@ pub fn routes_halaman(route: &mut Router) {
             route.post("/admin/kategori", kategori_store);
             route.patch("/admin/kategori/{categoryId}", kategori_update);
             route.delete("/admin/kategori/{categoryId}", kategori_destroy);
+        });
+
+    route
+        .middleware((Authenticate, require_role(PeranMinimum::Penulis)))
+        .group(|route| {
             route.get("/admin/artikel", admin_artikel);
             route.get("/admin/artikel/baru", admin_artikel_baru);
             route.get("/admin/artikel/{id}", admin_artikel_edit);

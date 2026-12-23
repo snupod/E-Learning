@@ -9,6 +9,10 @@
 pub const PERAN_SISWA: &str = "student";
 /// Peran pengajar/mentor.
 pub const PERAN_MENTOR: &str = "mentor";
+/// Peran pembuat kursus (setara mentor untuk panel kursus).
+pub const PERAN_PEMBUAT: &str = "creator";
+/// Peran penulis artikel.
+pub const PERAN_PENULIS: &str = "writer";
 /// Peran pengelola.
 pub const PERAN_ADMIN: &str = "admin";
 
@@ -100,15 +104,19 @@ pub fn peran_boleh_daftar_publik(peran: &str) -> bool {
     peran == PERAN_SISWA
 }
 
-/// Peran yang boleh dibuat admin: siswa atau mentor — admin tidak dibuat dari formulir
-/// (paritas `adminCreateUserSchema`), akun admin pertama datang dari seeder.
+/// Peran yang boleh dibuat admin: siswa, mentor, pembuat kursus, atau penulis —
+/// admin tidak dibuat dari formulir (paritas `adminCreateUserSchema`), akun admin
+/// pertama datang dari seeder.
 pub fn peran_boleh_dibuat_admin(peran: &str) -> bool {
-    matches!(peran, PERAN_SISWA | PERAN_MENTOR)
+    matches!(peran, PERAN_SISWA | PERAN_MENTOR | PERAN_PEMBUAT | PERAN_PENULIS)
 }
 
 /// Peran apa pun yang dikenal sistem.
 pub fn peran_valid(peran: &str) -> bool {
-    matches!(peran, PERAN_SISWA | PERAN_MENTOR | PERAN_ADMIN)
+    matches!(
+        peran,
+        PERAN_SISWA | PERAN_MENTOR | PERAN_PEMBUAT | PERAN_PENULIS | PERAN_ADMIN
+    )
 }
 
 /// Kata pencarian daftar pengguna: maksimal 80 karakter (paritas query lama).
