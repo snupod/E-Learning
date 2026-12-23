@@ -250,7 +250,7 @@ pub const DAFTAR: &[Modul] = &[
     },
     Modul {
         nama: "pembayaran",
-        tabel: &["earnings_ledger", "invoices", "payments", "payouts"],
+        tabel: &["earnings_ledger", "invoices", "payments"],
         proses: &[
             Proses {
                 id: "pembayaran_checkout",
@@ -267,10 +267,6 @@ pub const DAFTAR: &[Modul] = &[
             Proses {
                 id: "pembayaran_invoice",
                 nama: "Invoice: nomor deterministik, PDF minimal, antrean email",
-            },
-            Proses {
-                id: "pembayaran_payout",
-                nama: "Payout admin: catat paid, daftar, ekspor, bayar/tolak + audit + email",
             },
             Proses {
                 id: "pembayaran_rekonsiliasi",

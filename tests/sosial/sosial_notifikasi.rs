@@ -32,7 +32,10 @@ fn sukses_sosial_notifikasi_jenis_resmi() {
 
 #[test]
 fn gagal_sosial_notifikasi_jenis_tak_dikenal_jadi_system() {
-    assert_eq!(JenisNotifikasi::dari_str_atau_system("payout"), JenisNotifikasi::System);
+    assert_eq!(
+        JenisNotifikasi::dari_str_atau_system("tidak_dikenal"),
+        JenisNotifikasi::System
+    );
     assert_eq!(JenisNotifikasi::dari_str_atau_system(""), JenisNotifikasi::System);
     assert_eq!(dedup_penerima(&[0, 0]), Vec::<u64>::new());
 }

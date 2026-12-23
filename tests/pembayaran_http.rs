@@ -1,7 +1,7 @@
 //! Feature test HTTP JSON API modul pembayaran mode mock (server key
 //! Midtrans kosong di `.env` test sehingga tidak ada panggilan jaringan):
 //! checkout kursus + kupon, webhook tanda tangan salah ditolak 403,
-//! dev-settle, ledger, invoice + PDF, payout admin. Webhook bertanda
+//! dev-settle, ledger, invoice + PDF. Webhook bertanda
 //! tangan VALID ter-cover HTTP oleh test terakhir: server key di-inject
 //! lewat `with_envs` builder aplikasi dan dibaca actions dari section
 //! config `Pembayaran` (lihat CATATAN/2026-12-16-config-section.md).
@@ -11,7 +11,7 @@ use app::modules::belajar::models::Enrollment;
 use app::modules::identitas::models::{Role, User};
 use app::modules::katalog::models::{Coupon, Course};
 use app::modules::pembayaran::domain::{nomor_invoice, tanda_tangan_untuk};
-use app::modules::pembayaran::models::{EarningsLedger, Invoice, Payment, Payout};
+use app::modules::pembayaran::models::{EarningsLedger, Invoice, Payment};
 use laravel::db::Json;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -38,15 +38,13 @@ async fn masuk(app: &Application, user: &User) -> laravel::testing::TestResponse
 }
 
 #[laravel::test]
-async fn alur_pembayaran_checkout_kupon_devsettle_ledger_invoice_pdf_payout(app: Application) -> laravel::Result<()> {
+async fn alur_pembayaran_checkout_kupon_devsettle_ledger_invoice_pdf(app: Application) -> laravel::Result<()> {
     let _mail = mail::fake();
     let _queue = queue::fake();
 
     let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
     let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
-    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
     let login_siswa = masuk(&app, &siswa).await;
-    let login_admin = masuk(&app, &admin).await;
 
     let course = create!(Course {
         title: "Kursus HTTP Berbayar",
@@ -166,39 +164,6 @@ async fn alur_pembayaran_checkout_kupon_devsettle_ledger_invoice_pdf_payout(app:
         "awalan PDF: {:?}",
         &pdf.text()[..8.min(pdf.text().len())]
     );
-
-    // Payout oleh siswa (bukan admin) -> 403.
-    app.post("/api/admin/payouts")
-        .with_cookies_from(&login_siswa)
-        .json(json!({
-            "mentor_id": mentor.id,
-            "amount": 50_000,
-            "bank_info": "BCA 1234567890 a.n. Mentor Uji"
-        }))
-        .await
-        .assert_forbidden();
-
-    // Payout admin dibuat langsung paid; reject dari paid -> 422.
-    let buat = app
-        .post("/api/admin/payouts")
-        .with_cookies_from(&login_admin)
-        .json(json!({
-            "mentor_id": mentor.id,
-            "amount": 50_000,
-            "bank_info": "BCA 1234567890 a.n. Mentor Uji"
-        }))
-        .await;
-    buat.assert_ok().assert_json_path("status", "paid");
-    let payout_id = buat.json()["id"].as_u64().expect("payout membawa id");
-
-    app.post(format!("/api/admin/payouts/{payout_id}/reject"))
-        .with_cookies_from(&login_admin)
-        .json(json!({ "note": "Alasan penolakan payout uji ini" }))
-        .await
-        .assert_status(422);
-
-    let payout = Payout::find(payout_id).await?.expect("payout harus ada");
-    assert_eq!(payout.status, "paid", "reject dari paid tidak boleh mengubah status");
 
     Ok(())
 }
@@ -397,16 +362,11 @@ async fn sukses_webhook_pembayaran_bertanda_tangan_valid_settlement_terapply(app
 }
 
 #[laravel::test]
-async fn sukses_pembayaran_ekspor_csv_pendapatan_mentor_dan_payout_admin(app: Application) -> laravel::Result<()> {
-    let _mail = mail::fake();
-    let _queue = queue::fake();
-
+async fn sukses_pembayaran_ekspor_csv_pendapatan_mentor(app: Application) -> laravel::Result<()> {
     let mentor = create!(User::factory() { password: "password", is_active: true, role: Role::Mentor }).await?;
     let siswa = create!(User::factory() { password: "password", is_active: true }).await?;
-    let admin = create!(User::factory() { password: "password", is_active: true, role: Role::Admin }).await?;
     let login_mentor = masuk(&app, &mentor).await;
     let login_siswa = masuk(&app, &siswa).await;
-    let login_admin = masuk(&app, &admin).await;
 
     let course = create!(Course {
         title: "Kursus CSV Pembayaran",
@@ -472,49 +432,6 @@ async fn sukses_pembayaran_ekspor_csv_pendapatan_mentor_dan_payout_admin(app: Ap
 
     // Bukan mentor: ditolak.
     app.get("/api/payments/mentor/earnings.csv")
-        .with_cookies_from(&login_siswa)
-        .await
-        .assert_forbidden();
-
-    // Payout admin lalu ekspor CSV-nya.
-    app.post("/api/admin/payouts")
-        .with_cookies_from(&login_admin)
-        .json(json!({
-            "mentor_id": mentor.id,
-            "amount": 50_000,
-            "bank_info": "BCA 1234567890 a.n. Mentor CSV"
-        }))
-        .await
-        .assert_ok()
-        .assert_json_path("status", "paid");
-
-    let ekspor_payout = app
-        .get("/api/admin/payouts/export?status=paid")
-        .with_cookies_from(&login_admin)
-        .await;
-    ekspor_payout
-        .assert_ok()
-        .assert_header_contains("content-type", "text/csv")
-        .assert_header_contains("content-disposition", "payouts.csv");
-    let csv_payout = ekspor_payout.text();
-    assert!(csv_payout.contains(mentor.name.as_str()), "nama mentor: {csv_payout}");
-    assert!(csv_payout.contains("50000"), "jumlah payout: {csv_payout}");
-    assert!(csv_payout.contains("paid"), "status payout: {csv_payout}");
-
-    // Filter status lain: baris paid tidak ikut.
-    let kosong = app
-        .get("/api/admin/payouts/export?status=pending")
-        .with_cookies_from(&login_admin)
-        .await;
-    kosong.assert_ok();
-    assert!(!kosong.text().contains(mentor.name.as_str()));
-
-    // Status tak dikenal -> 422; non-admin -> 403.
-    app.get("/api/admin/payouts/export?status=entah")
-        .with_cookies_from(&login_admin)
-        .await
-        .assert_unprocessable();
-    app.get("/api/admin/payouts/export")
         .with_cookies_from(&login_siswa)
         .await
         .assert_forbidden();

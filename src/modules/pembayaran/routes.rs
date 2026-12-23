@@ -7,7 +7,7 @@ use laravel::routing::Router;
 
 use crate::http::middleware::{PeranMinimum, require_role};
 
-use super::handlers::{invoices, payments, payouts};
+use super::handlers::{invoices, payments};
 
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
@@ -28,15 +28,6 @@ pub fn routes(route: &mut Router) {
 
         // Invoice PDF (pemilik/admin)
         route.get("/invoices/{order_id}/pdf", invoices::pdf);
-
-        // Payout admin
-        route.middleware(require_role(PeranMinimum::Admin)).group(|route| {
-            route.post("/admin/payouts", payouts::create);
-            route.get("/admin/payouts", payouts::list);
-            route.get("/admin/payouts/export", payouts::export);
-            route.post("/admin/payouts/{id}/pay", payouts::pay);
-            route.post("/admin/payouts/{id}/reject", payouts::reject);
-        });
     });
 
     // Publik: webhook gateway (tanda tangan diverifikasi di actions)

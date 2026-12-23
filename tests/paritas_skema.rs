@@ -48,13 +48,11 @@ use laravel::testing::prelude::*;
 ///   tetap hanya lewat raw; `course_id`/`attachment_ref` presign adalah input
 ///   opsional baru yang advisori.
 /// - Pembayaran batch 3: `transactions` -> `payments`, `payment_invoices` ->
-///   `invoices`, `payout_requests` -> `payouts`; `invoices.email_retry_at`
-///   tanpa default DB (epoch diisi actions saat terbit, perilaku sama);
-///   PDF buatan sendiri (Helvetica, tanpa logo/kompresi), tanggal PDF ISO
-///   UTC bukan locale id-ID; kunci JSON API snake_case; ekspor pendapatan
-///   dibatasi 5000 baris; email payout best-effort (kegagalan kirim tidak
-///   menggagalkan baris+audit, perbaikan dari lama). `platform_fee_percent`
-///   double (persen pecahan dari env tetap bisa disimpan).
+///   `invoices`; `invoices.email_retry_at` tanpa default DB (epoch diisi
+///   actions saat terbit, perilaku sama); PDF buatan sendiri (Helvetica,
+///   tanpa logo/kompresi), tanggal PDF ISO UTC bukan locale id-ID; kunci
+///   JSON API snake_case; ekspor pendapatan dibatasi 5000 baris.
+///   `platform_fee_percent` double (persen pecahan dari env tetap bisa disimpan).
 /// - Pencarian batch 3: tanpa tabel baru. `source` fallback `"sql"` (lama
 ///   `"mongodb"`); nama mentor pada dokumen/kartu selalu `"Mentor"` (tidak
 ///   ada kontrak identitas nama mentor); parameter query snake_case dengan
@@ -235,8 +233,7 @@ const PERUBAHAN: &[(&str, &str, &str)] = &[
     ("media", "-", "owner_user_id:integer"),
     ("media", "-", "course_id:integer"),
     ("media", "-", "status:enum"),
-    // Pembayaran: collection Mongo transactions/earnings_ledger/
-    // payment_invoices/payout_requests -> tabel relasional.
+    // Pembayaran: collection Mongo transactions/earnings_ledger/payment_invoices -> tabel relasional.
     ("payments", "userId:teks", "user_id:integer"),
     ("payments", "courseId:teks", "course_id:integer"),
     ("payments", "mentorId:teks", "mentor_id:integer"),
@@ -283,13 +280,6 @@ const PERUBAHAN: &[(&str, &str, &str)] = &[
     ("invoices", "emailedAt:timestamp", "emailed_at:timestamp"),
     ("invoices", "emailRetryAt:timestamp", "email_retry_at:timestamp"),
     ("invoices", "emailLease:teks", "email_lease:teks"),
-    ("payouts", "mentorId:teks", "mentor_id:integer"),
-    ("payouts", "amount:integer", "amount:integer"),
-    ("payouts", "status:teks", "status:enum"),
-    ("payouts", "bankInfo:teks", "bank_info:teks"),
-    ("payouts", "adminNote:teks", "admin_note:teks"),
-    ("payouts", "processedBy:teks", "processed_by:integer"),
-    ("payouts", "processedAt:timestamp", "processed_at:timestamp"),
 ];
 
 /// Skema baru dibandingkan dengan skema aplikasi lama. Setiap perbedaan harus tercatat di

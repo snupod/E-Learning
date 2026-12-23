@@ -5,7 +5,6 @@ import { formatRupiah, formatTanggal } from '../../lib/utils';
 /**
  * Pendapatan mentor dari ledger (pengganti tombol CSV di dashboard Mentor
  * lama): ringkasan baris terbaru + total, ekspor CSV tetap endpoint existing.
- * UI lama tidak punya form permintaan payout untuk mentor — tidak dibuat.
  */
 interface PendapatanBaris {
     id: number;

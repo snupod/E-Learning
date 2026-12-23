@@ -27,7 +27,6 @@ mod media_thumbnail;
 mod pembayaran_checkout;
 mod pembayaran_fulfillment;
 mod pembayaran_invoice;
-mod pembayaran_payout;
 mod pembayaran_rekonsiliasi;
 mod pembayaran_webhook;
 mod pencarian_kursus;

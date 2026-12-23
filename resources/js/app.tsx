@@ -20,7 +20,6 @@ const HALAMAN_PANEL = new Set([
     'Admin/Kategori',
     'Admin/Kupon',
     'Admin/KursusModerasi',
-    'Admin/Payout',
     'Admin/Pembayaran',
     'Admin/Pengguna',
     'Admin/Sertifikat',

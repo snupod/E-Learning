@@ -1,6 +1,5 @@
 import {
     Award,
-    Banknote,
     BookOpen,
     ClipboardCheck,
     Compass,
@@ -82,7 +81,6 @@ const ADMIN: PanelNavItem[] = [
     { key: 'kursus', label: 'Review Kursus', href: '/admin/kursus', icon: ClipboardCheck, group: 'Utama' },
     { key: 'pengguna', label: 'Pengguna', href: '/admin/pengguna', icon: Users, group: 'Pengguna' },
     { key: 'pembayaran', label: 'Pembayaran', href: '/admin/pembayaran', icon: Wallet, group: 'Keuangan' },
-    { key: 'payout', label: 'Payout', href: '/admin/payout', icon: Banknote, group: 'Keuangan' },
     { key: 'kupon', label: 'Kupon', href: '/admin/kupon', icon: Ticket, group: 'Keuangan' },
     { key: 'kategori', label: 'Kategori', href: '/admin/kategori', icon: Tags, group: 'Konten' },
     { key: 'halaman', label: 'Halaman', href: '/admin/halaman', icon: FileText, group: 'Konten' },

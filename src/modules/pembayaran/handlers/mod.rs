@@ -3,7 +3,6 @@
 pub mod halaman;
 pub mod invoices;
 pub mod payments;
-pub mod payouts;
 
 use super::actions::Pelaku;
 use crate::modules::identitas::models::{Role, User};

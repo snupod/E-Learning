@@ -1,4 +1,4 @@
-//! Modul pembayaran: pembayaran kursus, invoice, dan payout.
+//! Modul pembayaran: pembayaran kursus, invoice, dan pendapatan mentor.
 //!
 //! Tabel milik modul ini hanya diubah di sini; modul lain mengaksesnya lewat API publik modul ini.
 

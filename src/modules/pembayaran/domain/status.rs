@@ -44,31 +44,6 @@ impl StatusBayar {
     }
 }
 
-/// Status payout (`payouts.status`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum StatusPayout {
-    #[default]
-    Pending,
-    Paid,
-    Rejected,
-}
-
-impl StatusPayout {
-    pub const SEMUA: [StatusPayout; 3] = [StatusPayout::Pending, StatusPayout::Paid, StatusPayout::Rejected];
-
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            StatusPayout::Pending => "pending",
-            StatusPayout::Paid => "paid",
-            StatusPayout::Rejected => "rejected",
-        }
-    }
-
-    pub fn dari_str(teks: &str) -> Option<StatusPayout> {
-        StatusPayout::SEMUA.into_iter().find(|s| s.as_str() == teks)
-    }
-}
-
 /// Fakta notifikasi gateway untuk pemetaan status.
 #[derive(Clone, Copy, Debug)]
 pub struct FaktaNotifikasi<'a> {

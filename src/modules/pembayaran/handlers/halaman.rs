@@ -12,7 +12,6 @@ use serde::Serialize;
 use super::super::actions;
 use super::super::domain::hitung_fee;
 use super::payments::{PaymentDto, payment_dto};
-use super::payouts::{PayoutDto, PayoutMasuk, PayoutQuery, TolakMasuk, payout_dto};
 use super::pelaku;
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
@@ -181,77 +180,6 @@ pub async fn admin_pembayaran(
     ))
 }
 
-#[derive(Serialize)]
-pub struct AdminPayoutProps {
-    pub payouts: Vec<PayoutDto>,
-    pub total: u64,
-    pub status: Option<String>,
-    pub page: u64,
-    pub limit: u64,
-}
-
-/// GET /admin/payout (admin ditegakkan di actions).
-pub async fn admin_payout(
-    Authenticated(me): Authenticated<User>,
-    Query(query): Query<PayoutQuery>,
-) -> laravel::Result<Page> {
-    let page = query.page.unwrap_or(1).max(1);
-    let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    let (rows, total) = actions::daftar_payout_admin(&pelaku(&me), query.status.as_deref(), Some(page), Some(limit))
-        .await
-        .map_err(ke_galat_framework)?;
-    Ok(inertia::render(
-        "Admin/Payout",
-        AdminPayoutProps {
-            payouts: rows.iter().map(payout_dto).collect(),
-            total,
-            status: query.status,
-            page,
-            limit,
-        },
-    ))
-}
-
-fn kembali_payout(hasil: Result<impl Sized, Galat>, sukses: &str) -> Redirect {
-    match hasil {
-        Ok(_) => Redirect::to("/admin/payout").with("success", sukses),
-        Err(galat) => Redirect::to("/admin/payout").with("error", galat.pesan),
-    }
-}
-
-/// POST /admin/payout — catat payout manual (langsung paid) oleh admin.
-pub async fn payout_buat(
-    Authenticated(me): Authenticated<User>,
-    Valid(input): Valid<PayoutMasuk>,
-) -> laravel::Result<Redirect> {
-    let hasil = actions::buat_payout_admin(
-        &pelaku(&me),
-        &actions::PayoutBaru {
-            mentor_id: input.mentor_id,
-            amount: input.amount,
-            bank_info: input.bank_info,
-        },
-    )
-    .await;
-    Ok(kembali_payout(hasil, "Payout manual tercatat sebagai sudah dibayar."))
-}
-
-/// POST /admin/payout/{id}/pay.
-pub async fn payout_pay(Authenticated(me): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
-    let hasil = actions::bayar_payout(&pelaku(&me), id).await;
-    Ok(kembali_payout(hasil, "Payout ditandai sudah dibayar."))
-}
-
-/// POST /admin/payout/{id}/reject.
-pub async fn payout_reject(
-    Authenticated(me): Authenticated<User>,
-    Params(id): Params<u64>,
-    Valid(input): Valid<TolakMasuk>,
-) -> laravel::Result<Redirect> {
-    let hasil = actions::tolak_payout(&pelaku(&me), id, &input.note).await;
-    Ok(kembali_payout(hasil, "Payout ditolak."))
-}
-
 /// Rute halaman Inertia pembayaran. Integrator mendaftarkan fungsi ini ke
 /// grup web; rute API existing tetap di `routes::routes` grup api.
 pub fn routes_halaman(route: &mut Router) {
@@ -264,10 +192,6 @@ pub fn routes_halaman(route: &mut Router) {
             .middleware(require_role(PeranMinimum::Mentor));
         route.middleware(require_role(PeranMinimum::Admin)).group(|route| {
             route.get("/admin/pembayaran", admin_pembayaran);
-            route.get("/admin/payout", admin_payout);
-            route.post("/admin/payout", payout_buat);
-            route.post("/admin/payout/{id}/pay", payout_pay);
-            route.post("/admin/payout/{id}/reject", payout_reject);
         });
     });
 }
