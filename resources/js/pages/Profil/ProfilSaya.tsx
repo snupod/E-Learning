@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { router, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
+import { confirmDialog } from '../../components/ui/confirm-dialog';
 import { Input, Label } from '../../components/ui/input';
 import { formatRupiah, formatTanggal, mediaSrc } from '../../lib/utils';
 
@@ -507,7 +508,13 @@ function BagianUlasan() {
     }
 
     const hapus = async (id: number) => {
-        if (!window.confirm('Hapus ulasan ini?')) return;
+        const lanjut = await confirmDialog({
+            title: 'Hapus ulasan ini?',
+            message: 'Ulasan yang dihapus tidak bisa dikembalikan.',
+            confirmText: 'Hapus',
+            danger: true,
+        });
+        if (!lanjut) return;
         try {
             await jSon(`/api/reviews/${id}`, { method: 'DELETE' });
             setUlasan((prev) => (prev ?? []).filter((u) => u.id !== id));
