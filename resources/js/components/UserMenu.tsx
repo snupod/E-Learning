@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { BookOpen, GraduationCap, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -21,6 +21,10 @@ import {
  */
 export function UserMenuDropdown({ user, trigger }: { user: AuthUser; trigger: ReactNode }) {
     const initials = user.name.slice(0, 2).toUpperCase();
+    const { url } = usePage();
+    // Tautan panel disembunyikan saat sudah berada di panel itu.
+    const diPanelAdmin = url.startsWith('/admin');
+    const diPanelMentor = url.startsWith('/mentor');
 
     return (
         <DropdownMenu>
@@ -57,12 +61,12 @@ export function UserMenuDropdown({ user, trigger }: { user: AuthUser; trigger: R
                         {user.role === 'student' ? 'Siswa' : user.role}
                     </span>
                 </DropdownMenuItem>
-                {user.role === 'mentor' && (
+                {user.role === 'mentor' && !diPanelMentor && (
                     <DropdownMenuItem onSelect={() => router.visit('/mentor')}>
                         <GraduationCap /> Buka Panel Instructor
                     </DropdownMenuItem>
                 )}
-                {user.role === 'admin' && (
+                {user.role === 'admin' && !diPanelAdmin && (
                     <DropdownMenuItem onSelect={() => router.visit('/admin')}>
                         <LayoutDashboard /> Buka Panel Admin
                     </DropdownMenuItem>
