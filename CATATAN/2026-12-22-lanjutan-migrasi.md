@@ -111,6 +111,17 @@ Fitur baru (bukan paritas lama), commit `45334b9`:
 - Catatan hardening kecil yang belum dikerjakan: kode TOTP yang sama masih
   diterima dalam jendela ±1 langkah (belum ada pelacakan langkah terakhir).
 
+## Perbaikan reset demo (23 Des 2026)
+
+`demo:reset` gagal di test dengan `error 194 "Tablespace is missing"` saat
+`TRUNCATE TABLE users` (induk kunci asing, termasuk tabel 2FA baru).
+Reproduksi di database percobaan menunjukkan MariaDB lokal tidak bisa
+me-truncate induk FK pada kondisi itu. SQL reset kini memakai
+`DELETE FROM <tabel>; INSERT INTO <tabel> SELECT * FROM demo_baseline_<tabel>;`
+untuk tabel aplikasi (id eksplisit tetap dipulihkan, penghitung
+auto-increment menyesuaikan). Test demo 10/10 lulus; suite penuh 466 lulus,
+0 gagal.
+
 ## Terblokir / lanjutan
 
 - **Alur payout dihapus (`1e51284`):** pembayaran ke mentor dilakukan manual di

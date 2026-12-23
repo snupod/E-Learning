@@ -190,7 +190,10 @@ pub async fn pulihkan() -> laravel::Result<()> {
         pastikan_nama(nama)?;
         pastikan_nama(salinan)?;
         sql.push_str(&format!(
-            "TRUNCATE TABLE `{nama}`;INSERT INTO `{nama}` SELECT * FROM `{salinan}`;"
+            // DELETE, bukan TRUNCATE: MariaDB lokal gagal TRUNCATE pada induk
+            // kunci asing (users) dengan error 194 "Tablespace is missing".
+            // Id eksplisit tetap dipulihkan; penghitung auto-increment menyesuaikan.
+            "DELETE FROM `{nama}`;INSERT INTO `{nama}` SELECT * FROM `{salinan}`;"
         ));
     }
     sql.push_str("SET FOREIGN_KEY_CHECKS=1;");
