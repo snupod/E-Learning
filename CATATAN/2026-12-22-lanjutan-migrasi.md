@@ -96,6 +96,21 @@ ke monolith Laravel for Rust ini, memakai layanan lokal selama develop.
   `schedule:list` menampilkan `pencarian-sinkron 0 * * * *`, test pencarian,
   pencarian_http, guard_peran hijau, clippy bersih.
 
+## 2FA TOTP + kode pemulihan (23 Des 2026)
+
+Fitur baru (bukan paritas lama), commit `45334b9`:
+- Domain murni `totp.rs` (RFC 6238/4226 + base32 + otpauth URI, vektor resmi diuji)
+  dan `dua_faktor.rs` (tantangan 5 menit, maks 5 percobaan, 8 kode pemulihan).
+- Tabel `two_factor_authentications` (secret terenkripsi `Encrypted<String>`,
+  kode pemulihan hash sandi, `confirmed_at`), migrasi forward-only.
+- Gerbang login JSON (`/auth/2fa`) dan web (`/login/2fa`) dengan sesi pending,
+  throttle 5/menit, dan penutupan sesi setelah batas percobaan; Google/OTP
+  email/hash sandi tidak disentuh.
+- UI profil bagian Keamanan (aktivasi dengan secret/URI, kode pemulihan sekali
+  tampil, nonaktifkan, regenerasi) dan halaman `Auth/DuaFaktor`.
+- Catatan hardening kecil yang belum dikerjakan: kode TOTP yang sama masih
+  diterima dalam jendela ±1 langkah (belum ada pelacakan langkah terakhir).
+
 ## Terblokir / lanjutan
 
 - **Audit paritas UI menyeluruh (`ff6e484`):** form tambah/ubah memakai modal
