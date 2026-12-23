@@ -113,6 +113,23 @@ Fitur baru (bukan paritas lama), commit `45334b9`:
 
 ## Terblokir / lanjutan
 
+- **Alur payout dihapus (`1e51284`):** pembayaran ke mentor dilakukan manual di
+  luar aplikasi. Halaman admin Payout, rute API/web, aksi bayar/tolak/catat,
+  model, email, tabel `payouts` (+ migrasi drop), proses
+  `pembayaran_payout`, dan test-nya dihapus. Pendapatan mentor
+  (`earnings_ledger`, halaman Pendapatan, CSV) tetap ada.
+- **Role baru (`0e38eba`):**
+  - `writer` (Penulis): hanya panel Artikel (`/admin/artikel`, API
+    `/admin/articles`), guard baru `PeranMinimum::Penulis`.
+  - `creator` (Pembuat Kursus): panel mentor penuh (guard `Mentor` menerima
+    Mentor/Creator/Admin).
+  - Landing login per peran, tautan panel di Header/UserMenu, menu sidebar,
+    dan halaman Pengguna admin ikut diperbarui. Migrasi forward-only
+    memperluas ENUM `users.role` (default `student`).
+  - Verifikasi pasca-merge: guard_peran 9, identitas_http 26, identitas_web 8,
+    katalog_http 17, katalog_web 7, batas_modul 12, matriks_uji 16; clippy
+    bersih; npm typecheck/lint hijau.
+
 - **Audit paritas UI menyeluruh (`ff6e484`):** form tambah/ubah memakai modal
   `Dialog` aksesibel baru (Kategori, Kupon, Pengguna, Kursus mentor), Learn
   memakai percobaan terakhir + review per soal dengan kunci, pratinjau berkas

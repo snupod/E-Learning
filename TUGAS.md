@@ -34,6 +34,7 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | Alur siswa di detail kursus (daftar, beli + kupon, ulasan, pratinjau, promo video) | katalog | Selesai | commit `826cd71`; test katalog_web/katalog_http hijau |
 | Penyimpanan: S3 bila dikonfigurasi, selain itu disk bawaan | media | Selesai | commit `dac419f`; unit test keputusan S3 |
 | 2FA TOTP + kode pemulihan akun | identitas | Selesai | commit `45334b9`; TOTP RFC 6238, secret terenkripsi, kode pemulihan di-hash sekali pakai |
+| Role `writer` (penulis artikel) & `creator` (pembuat kursus) | identitas | Selesai | commit `0e38eba`; guard `Penulis`, landing per peran, migrasi enum `users.role` |
 | Konversi data Mongo → MariaDB | semua | Belum | dry-run dulu |
 | Switch total (retire Node) | — | Belum | matikan lms-api/lms-web Node |
 
@@ -81,7 +82,6 @@ Rencana lengkap: `../../MIGRATION.md`. Tata cara: `AGENTS.md`.
 | pembayaran_webhook | Webhook gateway: tanda tangan SHA-512, mapping & transisi status | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_fulfillment | Fulfillment settlement: lease, enroll purchased, kupon, ledger, invoice | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_invoice | Invoice: nomor deterministik, PDF minimal, antrean email | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
-| pembayaran_payout | Payout admin: catat paid, daftar, ekspor, bayar/tolak + audit + email | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pembayaran_rekonsiliasi | Rekonsiliasi: sinkron ke gateway, expire paksa, pindai pending | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pembayaran.md; CATATAN/2026-12-16-integrasi-batch3.md |
 | pencarian_kursus | Cari kursus: ES + pemutus + fallback SQL | Berjalan | ✓ | ✓ | ✓ | ✓ | ✓ | CATATAN/2026-12-16-pencarian.md; CATATAN/2026-12-16-integrasi-batch3.md; CATATAN/2026-12-16-performa.md |
 | pencarian_reindex | Reindex versi + alias + sinkron berkala | Berjalan | - | ✓ | - | ✓ | ✓ | CATATAN/2026-12-16-pencarian.md; CATATAN/2026-12-16-integrasi-batch3.md |
