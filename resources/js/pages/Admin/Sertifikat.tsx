@@ -39,15 +39,20 @@ export default function Sertifikat({ daftar }: Props) {
 
             <div className="mt-6">
                 <DataTable
+                    title="Daftar Sertifikat"
+                    headerExtra={`${total} sertifikat`}
+                    sortable
                     columns={[
                         {
                             key: 'kode',
                             header: 'Kode',
+                            sortValue: (s) => s.code,
                             render: (s) => <span className="font-mono text-xs font-bold text-[#2f57ef]">{s.code}</span>,
                         },
                         {
                             key: 'pemilik',
                             header: 'Pemilik',
+                            sortValue: (s) => s.holder_name ?? '',
                             render: (s) => (
                                 <>
                                     <span className="block font-semibold">{s.holder_name ?? `#${s.user_id}`}</span>
@@ -62,21 +67,25 @@ export default function Sertifikat({ daftar }: Props) {
                         {
                             key: 'kursus',
                             header: 'Kursus',
+                            sortValue: (s) => s.course_title ?? '',
                             render: (s) => s.course_title ?? `Kursus #${s.course_id}`,
                         },
                         {
                             key: 'status',
                             header: 'Status',
+                            sortValue: (s) => s.status,
                             render: (s) => <Stamp tone={statusTone(s.status)}>{s.status}</Stamp>,
                         },
                         {
                             key: 'terbit',
                             header: 'Terbit',
+                            sortValue: (s) => s.issued_at,
                             render: (s) => <span className="font-mono text-xs">{formatTanggal(s.issued_at)}</span>,
                         },
                         {
                             key: 'platform',
                             header: 'Platform',
+                            sortValue: (s) => s.platform,
                             render: (s) => <span className="text-xs">{s.platform}</span>,
                         },
                     ]}

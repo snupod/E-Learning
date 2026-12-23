@@ -159,7 +159,7 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
     /* Mode kartu (kepala kontrol + kaki info/pagination) hanya bila perlu fitur itu;
        `sortable` sendirian tetap jalur lama agar tabel polos bisa ikut diurutkan. */
-    const pro = Boolean(searchable || paginated);
+    const pro = Boolean(searchable || paginated || serverPagination);
     const [sort, setSort] = useState<SortState>(null);
     const [query, setQuery] = useState('');
     const [pageSize, setPageSize] = useState(pageSizes[0] ?? 10);
@@ -454,10 +454,47 @@ export function DataTable<T>({
             </div>
 
             {/* Kaki kartu: info entri + pagination */}
-            {(paginated || footer) && (
+            {(paginated || sp || footer) && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[#e6e3f1] px-4 py-3 sm:px-5">
-                    {footer && !paginated && <div className="min-w-0">{footer}</div>}
-                    {paginated && (
+                    {sp ? (
+                        <nav aria-label="Navigasi halaman tabel" className="ml-auto flex flex-wrap items-center gap-1">
+                            <PageBtn
+                                wide
+                                disabled={sp.page <= 1}
+                                onClick={() => sp.onPageChange(sp.page - 1)}
+                                ariaLabel="Halaman sebelumnya"
+                            >
+                                <ChevronLeft aria-hidden className="size-4" /> Sebelumnya
+                            </PageBtn>
+                            {pageNumbers(sp.page, sp.totalPages).map((n, i) =>
+                                n === '…' ? (
+                                    <span key={`e${i}`} className="px-1 text-sm text-[#556475]">
+                                        …
+                                    </span>
+                                ) : (
+                                    <PageBtn
+                                        key={n}
+                                        active={n === sp.page}
+                                        onClick={() => sp.onPageChange(n)}
+                                        ariaLabel={`Halaman ${n}`}
+                                    >
+                                        {n}
+                                    </PageBtn>
+                                ),
+                            )}
+                            <PageBtn
+                                wide
+                                disabled={sp.page >= sp.totalPages}
+                                onClick={() => sp.onPageChange(sp.page + 1)}
+                                ariaLabel="Halaman berikutnya"
+                            >
+                                Berikutnya <ChevronRight aria-hidden className="size-4" />
+                            </PageBtn>
+                        </nav>
+                    ) : (
+                        footer && !paginated && <div className="min-w-0">{footer}</div>
+                    )}
+                    {!sp && paginated && (
                         <nav aria-label="Navigasi halaman tabel" className="ml-auto flex flex-wrap items-center gap-1">
                             <PageBtn
                                 wide
