@@ -5,7 +5,7 @@ import { DashboardSidebar, PanelHeader } from '../components/DashboardSidebar';
 import { FlashBanner } from '../components/FlashBanner';
 import { ConfirmHost } from '../components/ui/confirm-dialog';
 import { Toaster } from '../components/ui/toaster';
-import { itemAktif, navPanel } from '../lib/panel-nav';
+import { itemAktif, labelAktifFallback, navPanel } from '../lib/panel-nav';
 import type { PageProps } from '../types';
 
 /**
@@ -18,6 +18,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<PageProps>();
     const { caption, items } = navPanel(props.auth.user?.role);
     const aktif = itemAktif(items, url);
+    const activeLabel = aktif?.label ?? labelAktifFallback(url) ?? '';
 
     return (
         <div className="flex min-h-screen flex-col bg-[#f5f7fa] text-[#192335] lg:flex-row">
@@ -25,7 +26,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
             <Toaster />
             <DashboardSidebar caption={caption} items={items} activeKey={aktif?.key ?? ''} />
             <div className="min-w-0 flex-1">
-                <PanelHeader caption={caption} activeLabel={aktif?.label ?? caption} />
+                <PanelHeader caption={caption} activeLabel={activeLabel} />
                 <FlashBanner />
                 {children}
             </div>

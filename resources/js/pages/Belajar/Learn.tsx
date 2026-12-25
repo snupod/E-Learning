@@ -1558,7 +1558,15 @@ function Learn({
                     <>
                         <div className="rounded-[12px] border border-[#e6e3f1] bg-white px-6 py-6 shadow-sm">
                             <p className="font-mono text-[10px] font-bold tracking-widest text-[#556475] uppercase">
-                                {lecture.lecture_type}
+                                {(
+                                    {
+                                        article: 'Artikel',
+                                        video: 'Video',
+                                        quiz: 'Kuis',
+                                        file: 'Dokumen',
+                                        discussion: 'Diskusi',
+                                    } as Record<string, string>
+                                )[lecture.lecture_type] ?? lecture.lecture_type}
                                 {lecture.duration_sec > 0 ? ` · ${formatDuration(lecture.duration_sec)}` : ''}
                             </p>
                             <h2 className="mt-1 text-2xl font-extrabold tracking-tight">{lecture.title}</h2>

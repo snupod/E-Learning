@@ -8,6 +8,7 @@ use crate::adaptor::pemeriksa_tugas_kursus::TugasBelajar;
 use crate::adaptor::pencatat_statistik_kursus::StatistikKatalog;
 use crate::adaptor::pendaftar_media::PendaftarMediaModul;
 use crate::adaptor::pengirim_notifikasi::PengirimSosial;
+use crate::adaptor::penyedia_enrollment::EnrollmentBelajar;
 use crate::adaptor::penyedia_transaksi::TransaksiPembayaran;
 use crate::adaptor::penyedia_ulasan::UlasanSosial;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -15,6 +16,7 @@ use crate::kernel::kontrak::pemeriksa_tugas_kursus::PemeriksaTugasKursus;
 use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pendaftar_media::PendaftarMedia;
 use crate::kernel::kontrak::pengirim_notifikasi::PengirimNotifikasi;
+use crate::kernel::kontrak::penyedia_enrollment::PenyediaEnrollment;
 use crate::kernel::kontrak::penyedia_transaksi::PenyediaTransaksiPeserta;
 use crate::kernel::kontrak::penyedia_ulasan::PenyediaUlasan;
 use crate::modules::identitas::models::User;
@@ -62,6 +64,14 @@ async fn daftar_pencatat_statistik_kursus() -> laravel::Result<StatistikKatalog>
 #[singleton(as = dyn PemeriksaTugasKursus)]
 async fn daftar_pemeriksa_tugas_kursus() -> laravel::Result<TugasBelajar> {
     Ok(TugasBelajar)
+}
+
+/// Kontrak status enrollment (`dyn PenyediaEnrollment`) dipasok adaptor ke
+/// modul belajar; pemakai (halaman detail kursus katalog) hanya mengenal
+/// kontrak kernelnya agar tidak memicu request 403 saat belum terdaftar.
+#[singleton(as = dyn PenyediaEnrollment)]
+async fn daftar_penyedia_enrollment() -> laravel::Result<EnrollmentBelajar> {
+    Ok(EnrollmentBelajar)
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");

@@ -323,7 +323,11 @@ export default function KursusBuilder({
                             ))}
                         </ul>
                         <p className="mt-3 font-mono text-[11px] font-bold tracking-[0.14em] text-[#556475] uppercase">
-                            {completeness.ready ? 'Siap diajukan review' : 'Belum lengkap — lengkapi item di atas'}
+                            {completeness.ready
+                                ? 'Siap diajukan review'
+                                : course.status === 'published'
+                                  ? 'Kursus sudah terbit — lengkapi item di atas sebagai rekomendasi'
+                                  : 'Belum lengkap — lengkapi item di atas'}
                         </p>
                     </section>
 

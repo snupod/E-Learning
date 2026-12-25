@@ -118,6 +118,21 @@ export function navPanel(role: AuthUser['role'] | undefined): PanelNav {
     return { caption: 'Panel Siswa', items: SISWA };
 }
 
+/** Label cadangan breadcrumb saat URL berada di luar menu utama peran saat ini. */
+export function labelAktifFallback(url: string): string | null {
+    const path = (url.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';
+    if (path.startsWith('/mentor/courses/')) return 'Editor Kursus';
+    if (path === '/mentor/kursus' || path.startsWith('/mentor/kursus/')) return 'Daftar Kursus';
+    if (path.startsWith('/mentor/')) return itemAktif(MENTOR, url)?.label ?? 'Panel Mentor';
+    if (path === '/mentor') return 'Panel Mentor';
+    if (path === '/belajar' || path.startsWith('/belajar/')) return 'Belajar Saya';
+    if (path === '/sertifikat-saya') return 'Sertifikat Saya';
+    if (path === '/profil') return 'Profil Saya';
+    if (path.startsWith('/admin/')) return itemAktif(ADMIN, url)?.label ?? 'Panel Admin';
+    if (path === '/admin') return 'Panel Admin';
+    return null;
+}
+
 /** Item dengan awalan path terpanjang yang cocok dengan URL saat ini. */
 export function itemAktif(items: PanelNavItem[], url: string): PanelNavItem | null {
     const path = (url.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';

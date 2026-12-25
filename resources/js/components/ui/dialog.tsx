@@ -29,7 +29,12 @@ export function Dialog({
     children: ReactNode;
 }) {
     const panelRef = useRef<HTMLDivElement | null>(null);
+    const onCloseRef = useRef(onClose);
     const judulId = useId();
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
 
     useEffect(() => {
         if (!open) return;
@@ -37,7 +42,7 @@ export function Dialog({
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.stopPropagation();
-                onClose();
+                onCloseRef.current();
                 return;
             }
             if (event.key !== 'Tab' || !panelRef.current) return;
@@ -62,7 +67,7 @@ export function Dialog({
             document.body.style.overflow = overflow;
             sebelumnya?.focus();
         };
-    }, [open, onClose]);
+    }, [open]);
 
     if (!open) return null;
 

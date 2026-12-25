@@ -5,6 +5,7 @@ pub mod pemeriksa_tugas_kursus;
 pub mod pencatat_statistik_kursus;
 pub mod pendaftar_media;
 pub mod pengirim_notifikasi;
+pub mod penyedia_enrollment;
 pub mod penyedia_transaksi;
 pub mod penyedia_ulasan;
 pub mod penyimpan;

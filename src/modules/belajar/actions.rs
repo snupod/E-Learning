@@ -33,6 +33,7 @@ use crate::kernel::kontrak::pemeriksa_tugas_kursus::{HitunganTugas, PetaKurikulu
 use crate::kernel::kontrak::pencatat_statistik_kursus::PencatatStatistikKursus;
 use crate::kernel::kontrak::pendaftar_media::{BerkasSertifikat, PendaftarMedia};
 use crate::kernel::kontrak::pengirim_notifikasi::{PengirimNotifikasi, RefTujuan};
+use crate::kernel::kontrak::penyedia_enrollment::RingkasanEnrollment;
 use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::models::{Role, User};
 use crate::modules::katalog::actions as katalog_actions;
@@ -1655,6 +1656,22 @@ pub async fn ubah_tugas(pelaku: &Pelaku, assignment_id: u64, tambal: TugasTambal
 pub async fn hapus_tugas(pelaku: &Pelaku, assignment_id: u64) -> Hasil<()> {
     let (assignment, _course) = ambil_assignment_manager(pelaku, assignment_id).await?;
     assignment.delete().await.map_err(sistem)
+}
+
+/// API publik katalog lewat kontrak kernel `PenyediaEnrollment`: ringkasan
+/// pendaftaran seorang pengguna pada satu kursus (tanpa error 403 bila belum
+/// terdaftar).
+pub async fn ringkasan_enrollment(user_id: u64, course_id: u64) -> Hasil<Option<RingkasanEnrollment>> {
+    let hasil = Enrollment::query()
+        .filter(Enrollment::user_id.eq(user_id) & Enrollment::course_id.eq(course_id))
+        .first()
+        .await
+        .map_err(sistem)?;
+    Ok(hasil.map(|e| RingkasanEnrollment {
+        id: e.id,
+        course_id: e.course_id,
+        progress_percent: e.progress_percent,
+    }))
 }
 
 /// API publik katalog lewat kontrak kernel `PemeriksaTugasKursus`: hitungan

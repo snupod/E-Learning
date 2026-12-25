@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useForm } from '@inertiajs/react';
 
 import { Button } from '../../components/ui/button';
@@ -21,8 +21,15 @@ export default function Contact() {
         consent: false,
     });
 
+    const [consentError, setConsentError] = useState('');
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        if (!data.consent) {
+            setConsentError('Harap centang persetujuan untuk dihubungi sebelum mengirim pertanyaan.');
+            return;
+        }
+        setConsentError('');
         post('/hubungi-kami', { onSuccess: () => reset() });
     };
 
@@ -54,8 +61,9 @@ export default function Contact() {
                     <div className="mt-5 rounded-xl border border-[#e6e3f1] bg-[#ebeffa]/60 p-4 text-sm text-[#556475]">
                         <p className="font-semibold text-[#192335]">Catatan</p>
                         <p className="mt-1 leading-relaxed">
-                            Jangan memasukkan data sensitif atau data kesehatan pasien ke formulir ini. Untuk pertanyaan
-                            terkait akun, sertakan email yang terdaftar agar kami dapat membantu lebih cepat.
+                            Jangan memasukkan data sensitif seperti kata sandi atau informasi pembayaran ke formulir
+                            ini. Untuk pertanyaan terkait akun, sertakan email yang terdaftar agar kami dapat membantu
+                            lebih cepat.
                         </p>
                     </div>
                 </Panel>
@@ -67,6 +75,7 @@ export default function Contact() {
                             <Label htmlFor="full_name">Nama lengkap</Label>
                             <Input
                                 id="full_name"
+                                name="name"
                                 required
                                 maxLength={160}
                                 placeholder="Nama Anda"
@@ -83,6 +92,7 @@ export default function Contact() {
                             <Label htmlFor="email">Email</Label>
                             <Input
                                 id="email"
+                                name="email"
                                 type="email"
                                 required
                                 maxLength={254}
@@ -100,6 +110,7 @@ export default function Contact() {
                             <Label htmlFor="organization">Organisasi (opsional)</Label>
                             <Input
                                 id="organization"
+                                name="organization"
                                 maxLength={160}
                                 placeholder="Nama organisasi"
                                 value={data.organization}
@@ -115,6 +126,7 @@ export default function Contact() {
                             <Label htmlFor="topic">Kebutuhan</Label>
                             <Select
                                 id="topic"
+                                name="topic"
                                 value={data.topic}
                                 onChange={(event) => setData('topic', event.target.value)}
                             >
@@ -133,10 +145,11 @@ export default function Contact() {
                             <Label htmlFor="message">Pesan</Label>
                             <Textarea
                                 id="message"
+                                name="message"
                                 required
                                 maxLength={1500}
                                 rows={5}
-                                placeholder="Ceritakan kebutuhan Anda tanpa menyertakan data pasien"
+                                placeholder="Ceritakan kebutuhan belajar atau pelatihan Anda tanpa menyertakan data sensitif"
                                 value={data.message}
                                 onChange={(event) => setData('message', event.target.value)}
                             />
@@ -149,10 +162,20 @@ export default function Contact() {
                         <label className="flex items-start gap-2 text-sm text-[#556475]">
                             <input
                                 type="checkbox"
+                                name="consent"
                                 required
                                 className="mt-1"
                                 checked={data.consent}
-                                onChange={(event) => setData('consent', event.target.checked)}
+                                onInvalid={(event) => {
+                                    event.preventDefault();
+                                    setConsentError(
+                                        'Harap centang persetujuan untuk dihubungi sebelum mengirim pertanyaan.',
+                                    );
+                                }}
+                                onChange={(event) => {
+                                    setData('consent', event.target.checked);
+                                    if (event.target.checked) setConsentError('');
+                                }}
                             />
                             <span>
                                 Saya setuju dihubungi terkait pertanyaan ini.{' '}
@@ -161,9 +184,9 @@ export default function Contact() {
                                 </Link>
                             </span>
                         </label>
-                        {errors.consent && (
+                        {(consentError || errors.consent) && (
                             <p role="alert" className="text-sm text-red-600">
-                                {errors.consent}
+                                {consentError || errors.consent}
                             </p>
                         )}
                         <div className="flex flex-wrap items-center gap-3">

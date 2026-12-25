@@ -271,6 +271,7 @@ function BagianProfil({ profil }: { profil: Profil }) {
                         <Label htmlFor="nama">Nama tampilan</Label>
                         <Input
                             id="nama"
+                            name="name"
                             maxLength={80}
                             value={profile.data.name}
                             onChange={(event) => profile.setData('name', event.target.value)}
@@ -283,12 +284,13 @@ function BagianProfil({ profil }: { profil: Profil }) {
                     </div>
                     <div>
                         <Label htmlFor="email">Email (tidak bisa diubah)</Label>
-                        <Input id="email" value={profil.email} disabled />
+                        <Input id="email" name="email" value={profil.email} disabled />
                     </div>
                     <div className="md:col-span-2">
                         <Label htmlFor="bio">Bio</Label>
                         <textarea
                             id="bio"
+                            name="bio"
                             rows={4}
                             maxLength={400}
                             className={textareaClass}

@@ -205,9 +205,13 @@ export function PanelHeader({ caption, activeLabel }: { caption: string; activeL
                 </button>
                 <span aria-hidden className="h-4 w-px shrink-0 bg-[#d4dced]" />
                 <nav className="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb panel">
-                    <span className="hidden truncate text-[#556475] md:block">{caption}</span>
-                    <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-[#556475] md:block" />
-                    <span className="truncate font-semibold">{activeLabel}</span>
+                    <span className="truncate text-[#556475]">{caption}</span>
+                    {activeLabel && activeLabel !== caption && (
+                        <>
+                            <ChevronRight aria-hidden className="size-4 shrink-0 text-[#556475]" />
+                            <span className="truncate font-semibold">{activeLabel}</span>
+                        </>
+                    )}
                 </nav>
             </div>
             {user && (

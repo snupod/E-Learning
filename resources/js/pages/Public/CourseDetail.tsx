@@ -79,6 +79,7 @@ interface CourseDetailProps {
     curriculum: Bab[];
     ulasan: UlasanKursus[];
     slug: string;
+    initialEnrollment?: EnrollmentDetail | null;
 }
 
 /** Baris enrollment dari `GET /api/enrollments/{course}` (belajar). */
@@ -146,13 +147,13 @@ function pesanGalat(e: unknown): string {
     return e instanceof Error ? e.message : String(e);
 }
 
-export default function CourseDetail({ course, curriculum, ulasan }: CourseDetailProps) {
+export default function CourseDetail({ course, curriculum, ulasan, initialEnrollment = null }: CourseDetailProps) {
     const { props, url } = usePage<PageProps>();
     const user = props.auth.user;
     const userId = user?.id ?? null;
 
-    const [terdaftar, setTerdaftar] = useState<EnrollmentDetail | null>(null);
-    const [memuatTerdaftar, setMemuatTerdaftar] = useState(userId !== null);
+    const [terdaftar, setTerdaftar] = useState<EnrollmentDetail | null>(initialEnrollment);
+    const [memuatTerdaftar] = useState(false);
     const [kupon, setKupon] = useState('');
     const [mendaftar, setMendaftar] = useState(false);
     const [membeli, setMembeli] = useState(false);
@@ -161,30 +162,10 @@ export default function CourseDetail({ course, curriculum, ulasan }: CourseDetai
     const [menungguPembayaran, setMenungguPembayaran] = useState(false);
     const [pratinjau, setPratinjau] = useState<{ id: number; title: string } | null>(null);
 
-    // Status peserta untuk CTA dan form ulasan (API belajar yang sudah ada).
+    // Sinkronkan status pendaftaran awal dari server saat berpindah kursus/akun.
     useEffect(() => {
-        if (userId === null) {
-            setTerdaftar(null);
-            setMemuatTerdaftar(false);
-            return;
-        }
-        let batal = false;
-        setMemuatTerdaftar(true);
-        mintaJson<EnrollmentDetail>(`/api/enrollments/${course.id}`)
-            .then((hasil) => {
-                if (!batal) setTerdaftar(hasil);
-            })
-            .catch(() => {
-                // Belum terdaftar (403) atau gagal lain: tampilkan CTA daftar/beli.
-                if (!batal) setTerdaftar(null);
-            })
-            .finally(() => {
-                if (!batal) setMemuatTerdaftar(false);
-            });
-        return () => {
-            batal = true;
-        };
-    }, [userId, course.id]);
+        setTerdaftar(initialEnrollment ?? null);
+    }, [initialEnrollment, course.id, userId]);
 
     // Port pemantauan pesanan pending lama: pesanan kursus ini disinkronkan ke
     // gateway tiap 5 detik selama masih pending; begitu settlement, status

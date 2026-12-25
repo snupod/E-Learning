@@ -32,6 +32,7 @@ use super::{pastikan_kepemilikan_artikel, pastikan_kepemilikan_kupon, pastikan_k
 use crate::adaptor::galat::ke_galat_framework;
 use crate::http::middleware::{PeranMinimum, require_role};
 use crate::kernel::galat::{Galat, JenisGalat};
+use crate::kernel::kontrak::penyedia_enrollment::PenyediaEnrollment;
 use crate::kernel::kontrak::penyedia_ulasan::{PenyediaUlasan, UlasanTampil};
 use crate::kernel::kontrak::penyimpan::Penyimpan;
 use crate::modules::identitas::actions as identitas_actions;
@@ -484,11 +485,37 @@ async fn ulasan_kursus(course_id: u64) -> Vec<UlasanHalaman> {
 // Publik
 // ---------------------------------------------------------------------------
 
-pub async fn kursus_detail(penyimpan: Inject<dyn Penyimpan>, Params(slug): Params<String>) -> laravel::Result<Page> {
+#[derive(Serialize)]
+struct EnrollmentHalaman {
+    id: u64,
+    course_id: u64,
+    progress_percent: i64,
+}
+
+pub async fn kursus_detail(
+    penyimpan: Inject<dyn Penyimpan>,
+    penyedia_enrollment: Inject<dyn PenyediaEnrollment>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Page> {
     let course = actions::ambil_kursus_publik(&slug)
         .await
         .map_err(ke_galat_framework)?
         .ok_or_else(|| ke_galat_framework(Galat::baru(JenisGalat::TidakAda, "Course tidak ditemukan")))?;
+    let user: Option<User> = request.user().await?;
+    let initial_enrollment = match user {
+        Some(me) => penyedia_enrollment
+            .cek_enrollment(me.id, course.id)
+            .await
+            .ok()
+            .flatten()
+            .map(|e| EnrollmentHalaman {
+                id: e.id,
+                course_id: e.course_id,
+                progress_percent: e.progress_percent,
+            }),
+        None => None,
+    };
     let kurikulum = actions::kurikulum_kursus(course.id).await.map_err(ke_galat_framework)?;
     let names = peta_nama_kategori(std::slice::from_ref(&course)).await?;
     let mentors = peta_nama_mentor(std::slice::from_ref(&course)).await?;
@@ -535,6 +562,7 @@ pub async fn kursus_detail(penyimpan: Inject<dyn Penyimpan>, Params(slug): Param
             curriculum => bab_list(&kurikulum),
             ulasan => ulasan_kursus(course.id).await,
             slug,
+            initialEnrollment => initial_enrollment,
         },
     ))
 }
