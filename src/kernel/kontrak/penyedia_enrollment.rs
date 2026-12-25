@@ -25,4 +25,3 @@ pub trait PenyediaEnrollment: Send + Sync {
         course_id: u64,
     ) -> MasaDepan<'a, Result<Option<RingkasanEnrollment>, Galat>>;
 }
-

@@ -21,4 +21,3 @@ impl PenyediaEnrollment for EnrollmentBelajar {
         Box::pin(async move { ringkasan_enrollment(user_id, course_id).await })
     }
 }
-
